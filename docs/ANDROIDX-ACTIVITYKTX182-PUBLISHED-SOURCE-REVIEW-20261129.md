@@ -1,0 +1,9 @@
+# AndroidX Activity KTX 1.8.2 — initial published source review (2026-11-29)
+
+Scope only pkg:maven/androidx.activity/activity-ktx@1.8.2, present in exact previous HEAD's 85 missing NOTICE rows. Activity and Activity Compose are separate and their accepted technical reviews must not be repeated. Release notes https://developer.android.com/jetpack/androidx/releases/activity#1.8.2; release-range endpoint f9666ddb040689f37dc8a7955e26a0669f458da1 is a source candidate, not source-to-binary proof.
+
+Reuse bounded Activity audit for official POM/AAR/sources initial SHA observations, both selected graphs, exact Gradle cached AAR equality, nested classes.jar, expected ActivityViewModelLazyKt.class and ActivityViewModelLazy.kt with Apache header, legal filename inventory and later pinned root LICENSE. The expected markers remain hypotheses until the hosted receipt. Probe release-range root LICENSE/NOTICE and activity-ktx module NOTICE paths. Failed requests remain NOT_VERIFIED; HTTP404 does not establish absence of legal obligations. No remote content executed.
+
+Initial published pins empty by design; no fabricated hashes or legal closure. Sixteen synthetic regression cases authored. No runtime, dependency, NOTICE, repository configuration or Windows changes. 85 NOTICE, 42 POM, hostile rename and physical acceptance open. RELEASE HARD NO-GO.
+
+Previous exact HEAD 3e9dda54b43a3fe15ac47842ac0a6c7b7bc1c599: 6/7 completed workflows SUCCESS, Foundation run46235797680 job141261430984 JUnit74/74, step16 FAIL (85 NOTICE); Activity pinned steps55/56 SUCCESS, 16/16, exact Java marker and hashes, hashPinsVerified=true, Gradle parity, artifact15299906464 size1353 metadata digest sha256:6a6a16e262673e467302df2eb920c3077470d88867d3f54e1be007832299c03b; independent ZIP inspection NOT VERIFIED. Clean-room run46235797701 job141261430846 success 2m7s and 404/200/200/200/200 probes. Historical two FAIL/seven PASS correlation not causation.
