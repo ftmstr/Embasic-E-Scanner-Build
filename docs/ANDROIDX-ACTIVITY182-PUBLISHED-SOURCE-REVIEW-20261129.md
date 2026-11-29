@@ -1,0 +1,9 @@
+# AndroidX Activity 1.8.2 — initial published source review (2026-11-29)
+
+Scope only pkg:maven/androidx.activity/activity@1.8.2. Exact previous HEAD dependency audit listed it among 85 missing NOTICE rows. Activity Compose and Activity KTX are distinct; do not conflate their binary or legal evidence. Official release notes https://developer.android.com/jetpack/androidx/releases/activity#1.8.2; release-range endpoint f9666ddb040689f37dc8a7955e26a0669f458da1 is a source candidate, not source-to-binary proof.
+
+Reuse the bounded Activity Compose audit for official POM/AAR/sources SHA-256 observations, both selected graphs, exact Gradle cached AAR equality, nested classes.jar and ComponentActivity.class, source marker (exactly one of ComponentActivity.java or ComponentActivity.kt with Apache header), embedded legal filenames, and pinned later root license. Probe release-range root LICENSE/NOTICE and two activity-specific module NOTICE paths. Unavailable source remains NOT_VERIFIED; observed root LICENSE must match prior verified root hash. No remote content executed.
+
+Initial published pins intentionally empty; receipt hashPinsVerified=false. Sixteen synthetic tests authored, execution pending; no legal closure or hash fabricated. No runtime, dependencies, NOTICE rows, repositories, or Windows changes. 85 NOTICE, 42 POM and Windows hostile rename remain open. RELEASE HARD NO-GO.
+
+Previous exact HEAD 3e801e4bc03fd0c244b306b3b49bbf7cb57c73fb: 6/7 completed workflows success, Foundation 74/74 JUnit but step16 FAIL (85 NOTICE). Activity Compose pinned review steps53/54 SUCCESS, 14/14 tests, exact hashes and Gradle byte parity true, artifact15299446570 (1380 bytes, digest sha256:800e5598d04d35b598f70c8c026d442f76625d108493fc99c97c1892109e4fbf), independent ZIP not downloaded. Clean-room 46234164582 job141256349888 success 2m4s, 404/200/200/200/200 probes. Historical runner correlation two FAIL/five PASS, not causal proof. No physical devices.
