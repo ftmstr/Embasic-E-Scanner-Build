@@ -1468,7 +1468,7 @@ jobs:
           retention-days: 14
           path: ${{ runner.temp }}/androidx-activity182-source-evidence.json
 
-      - name: Observe exact AndroidX activity-ktx 1.8.2 published artifacts (LEGAL OPEN)
+      - name: Verify pinned AndroidX activity-ktx 1.8.2 published artifacts (LEGAL OPEN)
         if: ${{ !cancelled() }}
         shell: bash
         run: |
@@ -1480,23 +1480,32 @@ jobs:
             --test "${RUNNER_TEMP}/android-jvm-test-deps.txt" \
             --output "${RUNNER_TEMP}/androidx-activityktx182-source-evidence.json"
           python3 - <<'PY'
-          import json, os, re
+          import json, os
           from pathlib import Path
           x = json.loads((Path(os.environ["RUNNER_TEMP"]) /
                           "androidx-activityktx182-source-evidence.json").read_text())
           assert x["purl"] == "pkg:maven/androidx.activity/activity-ktx@1.8.2"
           assert all(x["graphs"].values()) and x["gradleByteParity"] is True
-          assert x["hashPinsVerified"] is False
-          assert all(re.fullmatch(r"[0-9a-f]{64}", v["sha256"]) for v in x["official"].values())
+          assert x["hashPinsVerified"] is True
+          assert x["official"]["pom"]["sha256"] == "3fd39fb96d84ce50b17a61c8a1584974851cd383357545567326c94a7171cedc"
+          assert x["official"]["aar"]["sha256"] == "5c78283d1956b14b22cf6ad70c712a73aa084116b7535526176c3b85e6a9205a"
+          assert x["official"]["sources"]["sha256"] == "9e86834b7ca5b2c13e2adf3ec0766521e198f9e1969dc6e1b642c9c57f2f603e"
+          assert x["official"]["license"]["sha256"] == "809fa1ed21450f59827d1e9aec720bbc4b687434fa22283c6cb5dd82a47ab9c0"
+          assert x["binary"]["markerSha256"] == "ff2a6770f62d58d46642bad8103c5d52d4ec245f80b3a6f9530a224027b41809"
+          assert x["binary"]["classesJar"]["markerSha256"] == "5576a2c3ebc25f3c6565c2beb2628d0aaa322d2ea79bd9c05c198dcd1fe15b50"
+          assert x["publishedSources"]["markerSha256"] == "5f681babdf087c93ff11445ee73223b26f8e03d297fac58f391ca848f53bd85d"
+          root = x["releaseRangeSourceProbe"]["files"]["LICENSE.txt"]
+          if root["status"] == "OBSERVED_SOURCE_BYTES":
+              assert root["sha256"] == "809fa1ed21450f59827d1e9aec720bbc4b687434fa22283c6cb5dd82a47ab9c0"
           assert x["binary"]["classesJar"]["marker"] == "androidx/activity/ActivityViewModelLazyKt.class"
           assert x["publishedSources"]["marker"] == "androidx/activity/ActivityViewModelLazy.kt"
           assert x["releaseRangeSourceProbe"]["noticeClosure"] == "NOT_VERIFIED"
           assert x["releaseNoticeClosure"] == x["licenseClosure"] == "NOT_VERIFIED"
           assert x["android85MissingNoticeRowsOpen"] and x["gradle42PomGapsOpen"]
           assert x["releaseApproved"] is False and x["sbomComplete"] is False
-          print("ACTIVITYKTX182_SCOPE: observed SHA values only; legal closure NOT VERIFIED")
+          print("ACTIVITYKTX182_PINNED_SCOPE: exact observed hashes; legal closure NOT VERIFIED")
           PY
-      - name: Retain AndroidX activity-ktx 1.8.2 initial evidence (NOT SBOM)
+      - name: Retain AndroidX activity-ktx 1.8.2 pinned evidence (NOT SBOM)
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:

@@ -43,11 +43,10 @@ class ActivityKtxTests(unittest.TestCase):
         self.assertFalse(result["releaseApproved"])
         self.assertFalse(result["hashPinsVerified"])
         self.assertEqual(result["releaseNoticeClosure"], "NOT_VERIFIED")
-    def test_initial_observation_not_pinned(self):
-        result = a.audit(self.cache, self.runtime, self.test, self.data.__getitem__,
-                         license_pin=a.sha(b"synthetic license"))
-        self.assertFalse(result["hashPinsVerified"])
-        self.assertFalse(result["releaseApproved"])
+    def test_default_pins_reject_unpublished_bytes(self):
+        with self.assertRaisesRegex(a.AuditError, "pin mismatch"):
+            a.audit(self.cache, self.runtime, self.test, self.data.__getitem__,
+                    license_pin=a.sha(b"synthetic license"))
     def test_alternative_java_source_rejected(self):
         self.data["sources"] = archive(a.SOURCE_ALTERNATIVE, b"Licensed under the Apache License, Version 2.0")
         with self.assertRaisesRegex(a.AuditError, "exact Kotlin ActivityViewModelLazy source"):

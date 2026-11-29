@@ -21,8 +21,12 @@ URLS = {"pom": BASE + ".pom", "aar": BASE + ".aar", "sources": BASE + "-sources.
         "license": "https://raw.githubusercontent.com/androidx/androidx/4a63db244f62d809948bc2fb6676d62710c72609/LICENSE.txt"}
 LIMITS = {"pom": 65536, "aar": 2000000, "sources": 2000000, "license": 20000}
 ROOT_LICENSE_SHA = "809fa1ed21450f59827d1e9aec720bbc4b687434fa22283c6cb5dd82a47ab9c0"
-# First observation only; pin only after genuine hosted receipt.
-PUBLISHED_SHA256 = {}
+# Observed in hosted PR run 46236301508, job 141262978605, step 57.
+PUBLISHED_SHA256 = {
+    "pom": "3fd39fb96d84ce50b17a61c8a1584974851cd383357545567326c94a7171cedc",
+    "aar": "5c78283d1956b14b22cf6ad70c712a73aa084116b7535526176c3b85e6a9205a",
+    "sources": "9e86834b7ca5b2c13e2adf3ec0766521e198f9e1969dc6e1b642c9c57f2f603e"
+}
 CLASS = "androidx/activity/ActivityViewModelLazyKt.class"
 SOURCE = "androidx/activity/ActivityViewModelLazy.kt"
 SOURCE_ALTERNATIVE = "androidx/activity/ActivityViewModelLazy.java"
@@ -136,8 +140,7 @@ def audit(cache, runtime, test, getter=fetch, license_pin=ROOT_LICENSE_SHA, *, p
     if not candidates[0].is_file() or not 0 < candidates[0].stat().st_size <= LIMITS["aar"]:
         raise AuditError("unsafe cached AAR")
     data = {k: checked(k, getter(k)) for k in URLS}
-    if pins or published_pins is not None:
-        verify_published_pins(data, pins)
+    verify_published_pins(data, pins)
     claims = pom_info(data["pom"])
     binary = archive_info("aar", data["aar"])
     source = archive_info("sources", data["sources"])
