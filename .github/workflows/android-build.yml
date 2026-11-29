@@ -1376,7 +1376,7 @@ jobs:
           retention-days: 14
           path: ${{ runner.temp }}/androidx-pooling100-source-evidence.json
 
-      - name: Observe exact AndroidX activity-compose 1.8.2 published artifacts (LEGAL OPEN)
+      - name: Verify pinned AndroidX activity-compose 1.8.2 published artifacts (LEGAL OPEN)
         if: ${{ !cancelled() }}
         shell: bash
         run: |
@@ -1388,23 +1388,32 @@ jobs:
             --test "${RUNNER_TEMP}/android-jvm-test-deps.txt" \
             --output "${RUNNER_TEMP}/androidx-activitycompose182-source-evidence.json"
           python3 - <<'PY'
-          import json, os, re
+          import json, os
           from pathlib import Path
           x = json.loads((Path(os.environ["RUNNER_TEMP"]) /
                           "androidx-activitycompose182-source-evidence.json").read_text())
           assert x["purl"] == "pkg:maven/androidx.activity/activity-compose@1.8.2"
           assert all(x["graphs"].values()) and x["gradleByteParity"] is True
-          assert x["hashPinsVerified"] is False
-          assert all(re.fullmatch(r"[0-9a-f]{64}", v["sha256"]) for v in x["official"].values())
+          assert x["hashPinsVerified"] is True
+          assert x["official"]["pom"]["sha256"] == "26b69d9149961c0e6eb4f7c649d617b35d75ba41e13eaad02e375d030613bb79"
+          assert x["official"]["aar"]["sha256"] == "5a67e984f14ed2afc585aa3a23edff1c1791c80caa2bf68a0f799c1b11a39038"
+          assert x["official"]["sources"]["sha256"] == "358704e10165cacb8140b996e50d4b58edf4618b25e61a2289627dd1b32a1f3b"
+          assert x["official"]["license"]["sha256"] == "809fa1ed21450f59827d1e9aec720bbc4b687434fa22283c6cb5dd82a47ab9c0"
+          assert x["binary"]["markerSha256"] == "26eafb70eb781fc8c17631bf25aab4a3bac8502336e27e50b180f91f8913deb1"
+          assert x["binary"]["classesJar"]["markerSha256"] == "0070efc7446d65b5530a540615d7171165e24313bfb2ad3c0e2ccb134be84290"
+          assert x["publishedSources"]["markerSha256"] == "31730a2ee5d067eabc466857d476464dd9ca7b0b32bacd6025e0f8fc53f4778a"
+          root = x["releaseRangeSourceProbe"]["files"]["LICENSE.txt"]
+          if root["status"] == "OBSERVED_SOURCE_BYTES":
+              assert root["sha256"] == "809fa1ed21450f59827d1e9aec720bbc4b687434fa22283c6cb5dd82a47ab9c0"
           assert x["binary"]["classesJar"]["marker"] == "androidx/activity/compose/ComponentActivityKt.class"
           assert x["publishedSources"]["marker"] == "androidx/activity/compose/ComponentActivity.kt"
           assert x["releaseRangeSourceProbe"]["noticeClosure"] == "NOT_VERIFIED"
           assert x["releaseNoticeClosure"] == x["licenseClosure"] == "NOT_VERIFIED"
           assert x["android85MissingNoticeRowsOpen"] and x["gradle42PomGapsOpen"]
           assert x["releaseApproved"] is False and x["sbomComplete"] is False
-          print("ACTIVITYCOMPOSE182_SCOPE: observed SHA values only; legal closure NOT VERIFIED")
+          print("ACTIVITYCOMPOSE182_PINNED_SCOPE: exact observed hashes; legal closure NOT VERIFIED")
           PY
-      - name: Retain Activity Compose 1.8.2 initial evidence (NOT SBOM)
+      - name: Retain Activity Compose 1.8.2 pinned evidence (NOT SBOM)
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:

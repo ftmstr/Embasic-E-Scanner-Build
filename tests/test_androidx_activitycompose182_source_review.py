@@ -43,12 +43,14 @@ class ActivityComposeTests(unittest.TestCase):
         self.assertFalse(result["releaseApproved"])
         self.assertFalse(result["hashPinsVerified"])
         self.assertEqual(result["releaseNoticeClosure"], "NOT_VERIFIED")
-    def test_initial_observation_not_pinned(self):
-        result = a.audit(self.cache, self.runtime, self.test, self.data.__getitem__,
-                         license_pin=a.sha(b"synthetic license"))
-        self.assertFalse(result["hashPinsVerified"])
-        self.assertFalse(result["sbomComplete"])
-        self.assertFalse(result["releaseApproved"])
+    def test_default_pins_reject_unpublished_bytes(self):
+        with self.assertRaisesRegex(a.AuditError, "pin mismatch"):
+            a.audit(self.cache, self.runtime, self.test, self.data.__getitem__,
+                    license_pin=a.sha(b"synthetic license"))
+    def test_empty_pins_fail_closed(self):
+        with self.assertRaisesRegex(a.AuditError, "incomplete"):
+            a.audit(self.cache, self.runtime, self.test, self.data.__getitem__,
+                    license_pin=a.sha(b"synthetic license"), published_pins={})
     def test_both_graphs_required(self):
         self.test.write_text("BUILD SUCCESSFUL\n")
         with self.assertRaises(a.AuditError):

@@ -21,8 +21,12 @@ URLS = {"pom": BASE + ".pom", "aar": BASE + ".aar", "sources": BASE + "-sources.
         "license": "https://raw.githubusercontent.com/androidx/androidx/4a63db244f62d809948bc2fb6676d62710c72609/LICENSE.txt"}
 LIMITS = {"pom": 65536, "aar": 2000000, "sources": 2000000, "license": 20000}
 ROOT_LICENSE_SHA = "809fa1ed21450f59827d1e9aec720bbc4b687434fa22283c6cb5dd82a47ab9c0"
-# Initial observation only. Pin exact published hashes after genuine hosted receipt.
-PUBLISHED_SHA256 = {}
+# Observed in hosted PR run 46233689341, job 141254909747, step 53.
+PUBLISHED_SHA256 = {
+    "pom": "26b69d9149961c0e6eb4f7c649d617b35d75ba41e13eaad02e375d030613bb79",
+    "aar": "5a67e984f14ed2afc585aa3a23edff1c1791c80caa2bf68a0f799c1b11a39038",
+    "sources": "358704e10165cacb8140b996e50d4b58edf4618b25e61a2289627dd1b32a1f3b"
+}
 CLASS = "androidx/activity/compose/ComponentActivityKt.class"
 SOURCE = "androidx/activity/compose/ComponentActivity.kt"
 
@@ -133,8 +137,7 @@ def audit(cache, runtime, test, getter=fetch, license_pin=ROOT_LICENSE_SHA, *, p
     if not candidates[0].is_file() or not 0 < candidates[0].stat().st_size <= LIMITS["aar"]:
         raise AuditError("unsafe cached AAR")
     data = {k: checked(k, getter(k)) for k in URLS}
-    if pins or published_pins is not None:
-        verify_published_pins(data, pins)
+    verify_published_pins(data, pins)
     claims = pom_info(data["pom"])
     binary = archive_info("aar", data["aar"])
     source = archive_info("sources", data["sources"])
@@ -182,6 +185,9 @@ def release_source_probe():
             result[path] = {"status": "NOT_VERIFIED", "httpStatus": exc.code}
         except (OSError, ValueError) as exc:
             result[path] = {"status": "NOT_VERIFIED", "errorType": type(exc).__name__}
+    observed = result["LICENSE.txt"]
+    if observed["status"] == "OBSERVED_SOURCE_BYTES" and observed["sha256"] != ROOT_LICENSE_SHA:
+        raise AuditError("release-range root license hash differs")
     return {"commit": RELEASE_END, "files": result, "noticeClosure": "NOT_VERIFIED"}
 
 def main():
@@ -191,10 +197,10 @@ def main():
     a = p.parse_args()
     try:
         receipt = audit(a.cache, a.runtime, a.test)
+        receipt["releaseRangeSourceProbe"] = release_source_probe()
     except (AuditError, OSError, ValueError, ET.ParseError, zipfile.BadZipFile, RuntimeError) as exc:
         print("BLOCKED ACTIVITYCOMPOSE182:", exc)
         return 2
-    receipt["releaseRangeSourceProbe"] = release_source_probe()
     a.output.write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     print("ACTIVITYCOMPOSE182_RECEIPT", json.dumps(receipt, sort_keys=True))
     return 0
