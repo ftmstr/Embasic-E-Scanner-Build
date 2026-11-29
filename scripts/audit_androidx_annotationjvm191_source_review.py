@@ -30,6 +30,29 @@ SOURCE_PATHS = tuple(prefix + "androidx/annotation/NonNull." + suffix
                      for prefix in ("", "commonMain/", "jvmMain/", "androidMain/", "jvmAndAndroidMain/")
                      for suffix in ("kt", "java"))
 
+class SourceLayoutError(AuditError):
+    """Retain bounded metadata, not source content, on marker failure."""
+    def __init__(self, names, found, raw):
+        reason = "MISSING" if not found else "AMBIGUOUS"
+        super().__init__("missing or ambiguous NonNull source: " + reason)
+        # Report only paths with a conservative printable grammar, bounded
+        # independently of the archive limits. JSON serialization escapes text.
+        def safe_path(name):
+            return len(name) <= 240 and re.fullmatch(r"[A-Za-z0-9_.$/+-]+", name)
+        candidates = sorted(n for n in names if n.rsplit("/", 1)[-1] in
+                            ("NonNull.kt", "NonNull.java") and safe_path(n))
+        source_paths = sorted(n for n in names if n.endswith((".kt", ".java")) and safe_path(n))
+        self.details = {
+            "reason": reason, "configuredMatches": found,
+            "nonNullCandidates": candidates[:40],
+            "nonNullCandidateCount": len(candidates),
+            "sourcePaths": source_paths[:200],
+            "sourcePathCount": len(source_paths),
+            "sourcePathsTruncated": len(source_paths) > 200,
+            "archiveEntries": len(names), "sourcesSha256": sha(raw),
+            "sourcesBytes": len(raw),
+        }
+
 def sha(raw):
     return hashlib.sha256(raw).hexdigest()
 
@@ -82,7 +105,7 @@ def archive_info(kind, raw):
         if kind == "sources":
             found = [name for name in SOURCE_PATHS if name in names]
             if len(found) != 1:
-                raise AuditError("missing or ambiguous NonNull source")
+                raise SourceLayoutError(names, found, raw)
             required = found[0]
         if required not in names:
             raise AuditError("expected class/source missing")
@@ -139,11 +162,24 @@ def audit(cache, runtime, test, getter=fetch, license_pin=ROOT_LICENSE_SHA, *, p
         verify_published_pins(data, pins)
     claims = pom_info(data["pom"])
     binary = archive_info("jar", data["jar"])
-    source = archive_info("sources", data["sources"])
     if candidates[0].read_bytes() != data["jar"]:
         raise AuditError("Gradle JAR bytes differ")
     if sha(data["license"]) != license_pin:
         raise AuditError("later root license hash differs")
+    try:
+        source = archive_info("sources", data["sources"])
+    except SourceLayoutError as exc:
+        exc.details.update({
+            "purl": PURL, "status": "SOURCE_LAYOUT_NOT_VERIFIED",
+            "graphs": graphs, "gradleByteParity": True,
+            "officialObserved": {k: {"sha256": sha(v), "bytes": len(v)}
+                                 for k, v in data.items()},
+            "binary": binary, "hashPinsVerified": False,
+            "releaseApproved": False, "sbomComplete": False,
+            "licenseClosure": "NOT_VERIFIED", "releaseNoticeClosure": "NOT_VERIFIED",
+            "android85MissingNoticeRowsOpen": True, "gradle42PomGapsOpen": True,
+        })
+        raise
     return {"schemaVersion": 1, "purl": PURL, "status": "PUBLISHED_BYTES_MATCH_LEGAL_OPEN",
             "graphs": graphs, "directPomLicenseClaims": claims,
             "official": {k: {"url": URLS[k], "sha256": sha(v), "bytes": len(v)}
@@ -193,10 +229,17 @@ def main():
     p = argparse.ArgumentParser()
     for name in ("cache", "runtime", "test", "output"):
         p.add_argument("--" + name, required=True, type=Path)
+    p.add_argument("--diagnostic", type=Path, required=True)
     a = p.parse_args()
     try:
         receipt = audit(a.cache, a.runtime, a.test)
         receipt["releaseRangeSourceProbe"] = release_source_probe()
+    except SourceLayoutError as exc:
+        a.diagnostic.write_text(json.dumps(exc.details, indent=2, sort_keys=True) + "\n",
+                                encoding="utf-8")
+        print("ANNOTATIONJVM191_LAYOUT_DIAGNOSTIC", json.dumps(exc.details, sort_keys=True))
+        print("BLOCKED ANNOTATIONJVM191:", exc)
+        return 2
     except (AuditError, OSError, ValueError, ET.ParseError, zipfile.BadZipFile, RuntimeError) as exc:
         print("BLOCKED ANNOTATIONJVM191:", exc)
         return 2

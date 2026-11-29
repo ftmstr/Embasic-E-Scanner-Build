@@ -68,6 +68,45 @@ class AnnotationJvmTests(unittest.TestCase):
         self.data["sources"] = archive("unrelated.kt", b"Licensed under the Apache License, Version 2.0")
         with self.assertRaisesRegex(a.AuditError, "NonNull source"):
             self.run_audit()
+    def test_missing_layout_diagnostic(self):
+        raw = archive("unexpected/kotlin/androidx/annotation/NonNull.kt",
+                      b"Licensed under the Apache License, Version 2.0")
+        self.data["sources"] = raw
+        with self.assertRaises(a.SourceLayoutError) as ctx:
+            self.run_audit()
+        d = ctx.exception.details
+        self.assertEqual(d["reason"], "MISSING")
+        self.assertEqual(d["configuredMatches"], [])
+        self.assertEqual(d["nonNullCandidates"], ["unexpected/kotlin/androidx/annotation/NonNull.kt"])
+        self.assertEqual(d["sourcesSha256"], a.sha(raw))
+        self.assertTrue(d["gradleByteParity"])
+        self.assertFalse(d["hashPinsVerified"])
+        self.assertFalse(d["releaseApproved"])
+        self.assertEqual(d["status"], "SOURCE_LAYOUT_NOT_VERIFIED")
+    def test_ambiguous_layout_diagnostic(self):
+        self.data["sources"] = archive(a.SOURCE, b"fixture", a.SOURCE_PATHS[1])
+        with self.assertRaises(a.SourceLayoutError) as ctx:
+            self.run_audit()
+        self.assertEqual(ctx.exception.details["reason"], "AMBIGUOUS")
+        self.assertEqual(len(ctx.exception.details["configuredMatches"]), 2)
+    def test_diagnostic_metadata_bounded(self):
+        f = io.BytesIO()
+        with zipfile.ZipFile(f, "w") as z:
+            for i in range(250):
+                z.writestr("example/F%d.kt" % i, b"fixture")
+            z.writestr("unsafe\nname.kt", b"fixture")
+        with self.assertRaises(a.SourceLayoutError) as ctx:
+            a.archive_info("sources", f.getvalue())
+        d = ctx.exception.details
+        self.assertEqual(len(d["sourcePaths"]), 200)
+        self.assertEqual(d["sourcePathCount"], 250)
+        self.assertTrue(d["sourcePathsTruncated"])
+        self.assertFalse(any("\n" in path for path in d["sourcePaths"]))
+    def test_diagnostic_not_emitted_for_unsafe_archive(self):
+        self.data["sources"] = archive("../NonNull.kt", b"fixture")
+        with self.assertRaises(a.AuditError) as ctx:
+            self.run_audit()
+        self.assertNotIsInstance(ctx.exception, a.SourceLayoutError)
     def test_wrong_class_header(self):
         self.data["jar"] = archive(a.CLASS, b"not a class")
         self.jar.write_bytes(self.data["jar"])

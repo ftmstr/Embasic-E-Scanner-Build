@@ -1566,6 +1566,7 @@ jobs:
           path: ${{ runner.temp }}/androidx-annotationexperimental141-source-evidence.json
 
       - name: Observe exact AndroidX annotation-jvm 1.9.1 published artifacts (LEGAL OPEN)
+        id: annotation_jvm191_audit
         if: ${{ !cancelled() }}
         shell: bash
         run: |
@@ -1575,7 +1576,8 @@ jobs:
             --cache "${GRADLE_USER_HOME:-$HOME/.gradle}/caches/modules-2/files-2.1" \
             --runtime "${RUNNER_TEMP}/android-debug-runtime-deps.txt" \
             --test "${RUNNER_TEMP}/android-jvm-test-deps.txt" \
-            --output "${RUNNER_TEMP}/androidx-annotationjvm191-source-evidence.json"
+            --output "${RUNNER_TEMP}/androidx-annotationjvm191-source-evidence.json" \
+            --diagnostic "${RUNNER_TEMP}/androidx-annotationjvm191-layout-diagnostic.json"
           python3 - <<'PY'
           import json, os, re
           from pathlib import Path
@@ -1599,10 +1601,18 @@ jobs:
           print("ANNOTATIONJVM191_SCOPE: observed SHA values only; legal closure NOT VERIFIED")
           PY
       - name: Retain AndroidX annotation-jvm 1.9.1 initial evidence (NOT SBOM)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.annotation_jvm191_audit.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
           name: android-annotationjvm191-source-evidence
           if-no-files-found: error
           retention-days: 14
           path: ${{ runner.temp }}/androidx-annotationjvm191-source-evidence.json
+      - name: Retain Annotation JVM layout failure diagnostic (NOT ACCEPTANCE)
+        if: ${{ !cancelled() && steps.annotation_jvm191_audit.outcome == 'failure' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-annotationjvm191-layout-diagnostic
+          if-no-files-found: warn
+          retention-days: 14
+          path: ${{ runner.temp }}/androidx-annotationjvm191-layout-diagnostic.json
