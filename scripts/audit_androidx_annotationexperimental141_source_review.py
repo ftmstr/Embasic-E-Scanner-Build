@@ -21,8 +21,12 @@ URLS = {"pom": BASE + ".pom", "aar": BASE + ".aar", "sources": BASE + "-sources.
         "license": "https://raw.githubusercontent.com/androidx/androidx/4a63db244f62d809948bc2fb6676d62710c72609/LICENSE.txt"}
 LIMITS = {"pom": 65536, "aar": 2000000, "sources": 2000000, "license": 20000}
 ROOT_LICENSE_SHA = "809fa1ed21450f59827d1e9aec720bbc4b687434fa22283c6cb5dd82a47ab9c0"
-# First observation only; pin only after genuine hosted receipt.
-PUBLISHED_SHA256 = {}
+# Observed in hosted PR run 46237420949, job 141266426436, step 59.
+PUBLISHED_SHA256 = {
+    "pom": "fe57b228417f4d7c677903dc61fb4a7cf993d603499de26d8d8113e477cc4f1b",
+    "aar": "6bd4c7c7476f8260cd3bdbb81183583e93fc9f790c27dea7dc314181cbf87aa0",
+    "sources": "783a221a7c1093ff8932053998a69a24489f7930806a32b55366108146d29c1d"
+}
 CLASS = "androidx/annotation/RequiresOptIn.class"
 SOURCE = "androidx/annotation/RequiresOptIn.kt"
 SOURCE_ALTERNATIVE = "androidx/annotation/RequiresOptIn.java"
@@ -79,8 +83,8 @@ def archive_info(kind, raw):
         required = "classes.jar" if kind == "aar" else CLASS if kind == "jar" else SOURCE
         if kind == "sources":
             found = [path for path in SOURCE_PATHS if path in names]
-            if len(found) != 1 or any(name.endswith("/RequiresOptIn.java") for name in names):
-                raise AuditError("expected one Kotlin RequiresOptIn source")
+            if found != [SOURCE] or any(name.endswith("/RequiresOptIn.java") for name in names):
+                raise AuditError("expected exact Kotlin RequiresOptIn source")
             required = found[0]
         if kind == "lint":
             required = None
@@ -144,8 +148,7 @@ def audit(cache, runtime, test, getter=fetch, license_pin=ROOT_LICENSE_SHA, *, p
     if not candidates[0].is_file() or not 0 < candidates[0].stat().st_size <= LIMITS["aar"]:
         raise AuditError("unsafe cached AAR")
     data = {k: checked(k, getter(k)) for k in URLS}
-    if pins or published_pins is not None:
-        verify_published_pins(data, pins)
+    verify_published_pins(data, pins)
     claims = pom_info(data["pom"])
     binary = archive_info("aar", data["aar"])
     source = archive_info("sources", data["sources"])

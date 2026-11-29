@@ -43,17 +43,19 @@ class AnnotationExperimentalTests(unittest.TestCase):
         self.assertFalse(result["releaseApproved"])
         self.assertFalse(result["hashPinsVerified"])
         self.assertEqual(result["releaseNoticeClosure"], "NOT_VERIFIED")
-    def test_initial_observation_not_pinned(self):
-        result = a.audit(self.cache, self.runtime, self.test, self.data.__getitem__,
-                         license_pin=a.sha(b"synthetic license"))
-        self.assertFalse(result["hashPinsVerified"])
-        self.assertFalse(result["releaseApproved"])
-    def test_common_source_marker(self):
-        self.data["sources"] = archive(a.SOURCE_PATHS[1], b"Licensed under the Apache License, Version 2.0")
-        self.assertEqual(self.run_audit()["publishedSources"]["marker"], a.SOURCE_PATHS[1])
+    def test_default_pins_reject_unpublished_bytes(self):
+        with self.assertRaisesRegex(a.AuditError, "pin mismatch"):
+            a.audit(self.cache, self.runtime, self.test, self.data.__getitem__,
+                    license_pin=a.sha(b"synthetic license"))
+    def test_alternative_source_layouts_rejected(self):
+        for path in a.SOURCE_PATHS[1:]:
+            with self.subTest(path=path):
+                self.data["sources"] = archive(path, b"Licensed under the Apache License, Version 2.0")
+                with self.assertRaisesRegex(a.AuditError, "exact Kotlin RequiresOptIn source"):
+                    self.run_audit()
     def test_duplicate_source_layout_rejected(self):
         self.data["sources"] = archive(a.SOURCE, b"Licensed under the Apache License, Version 2.0", a.SOURCE_PATHS[1])
-        with self.assertRaisesRegex(a.AuditError, "one Kotlin RequiresOptIn source"):
+        with self.assertRaisesRegex(a.AuditError, "exact Kotlin RequiresOptIn source"):
             self.run_audit()
     def test_optional_lint_inventory(self):
         f = io.BytesIO()
@@ -76,11 +78,11 @@ class AnnotationExperimentalTests(unittest.TestCase):
             self.run_audit()
     def test_alternative_java_source_rejected(self):
         self.data["sources"] = archive(a.SOURCE_ALTERNATIVE, b"Licensed under the Apache License, Version 2.0")
-        with self.assertRaisesRegex(a.AuditError, "one Kotlin RequiresOptIn source"):
+        with self.assertRaisesRegex(a.AuditError, "exact Kotlin RequiresOptIn source"):
             self.run_audit()
     def test_ambiguous_source_rejected(self):
         self.data["sources"] = archive(a.SOURCE, b"Licensed under the Apache License, Version 2.0", a.SOURCE_ALTERNATIVE)
-        with self.assertRaisesRegex(a.AuditError, "one Kotlin RequiresOptIn source"):
+        with self.assertRaisesRegex(a.AuditError, "exact Kotlin RequiresOptIn source"):
             self.run_audit()
     def test_empty_pins_fail_closed(self):
         with self.assertRaisesRegex(a.AuditError, "incomplete"):
