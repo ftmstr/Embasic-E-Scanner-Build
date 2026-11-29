@@ -21,8 +21,12 @@ URLS = {"pom": BASE + ".pom", "aar": BASE + ".aar", "sources": BASE + "-sources.
         "license": "https://raw.githubusercontent.com/androidx/androidx/4a63db244f62d809948bc2fb6676d62710c72609/LICENSE.txt"}
 LIMITS = {"pom": 65536, "aar": 2000000, "sources": 2000000, "license": 20000}
 ROOT_LICENSE_SHA = "809fa1ed21450f59827d1e9aec720bbc4b687434fa22283c6cb5dd82a47ab9c0"
-# First observation only; pin only after genuine hosted receipt.
-PUBLISHED_SHA256 = {}
+# Observed in hosted PR run 46235322341, job 141259949811, step 55.
+PUBLISHED_SHA256 = {
+    "pom": "db0c1670a2f1768e10fb9ba66c841007217678abbc66bfbb1ef1c20a53249c08",
+    "aar": "ecc119262530a6e2f9f373207e472d476306bed3d4b216fe61b1ea42e3bef688",
+    "sources": "9b95814f98aba0a72c3f2396290e8476215f3cc0bd9ac656babfce45b500fe76"
+}
 CLASS = "androidx/activity/ComponentActivity.class"
 SOURCE = "androidx/activity/ComponentActivity.java"
 SOURCE_ALTERNATIVE = "androidx/activity/ComponentActivity.kt"
@@ -76,11 +80,8 @@ def archive_info(kind, raw):
         if z.testzip() is not None:
             raise AuditError("bad CRC")
         required = "classes.jar" if kind == "aar" else CLASS if kind == "jar" else SOURCE
-        if kind == "sources":
-            found = [name for name in (SOURCE, SOURCE_ALTERNATIVE) if name in names]
-            if len(found) != 1:
-                raise AuditError("missing or ambiguous ComponentActivity source")
-            required = found[0]
+        if kind == "sources" and (SOURCE not in names or SOURCE_ALTERNATIVE in names):
+            raise AuditError("expected exact Java ComponentActivity source")
         if required not in names:
             raise AuditError("expected archive/class/source missing")
         marker = z.read(required)
@@ -139,8 +140,7 @@ def audit(cache, runtime, test, getter=fetch, license_pin=ROOT_LICENSE_SHA, *, p
     if not candidates[0].is_file() or not 0 < candidates[0].stat().st_size <= LIMITS["aar"]:
         raise AuditError("unsafe cached AAR")
     data = {k: checked(k, getter(k)) for k in URLS}
-    if pins or published_pins is not None:
-        verify_published_pins(data, pins)
+    verify_published_pins(data, pins)
     claims = pom_info(data["pom"])
     binary = archive_info("aar", data["aar"])
     source = archive_info("sources", data["sources"])
