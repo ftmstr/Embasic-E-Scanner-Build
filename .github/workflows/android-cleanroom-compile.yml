@@ -48,8 +48,34 @@ jobs:
           fi
           echo 'SDK platform 36: PRESENT (SDK license/release gate still NOT VERIFIED)'
       - name: Compile unsigned Kotlin Android foundation and lint
+        id: compile
         shell: bash
         run: |
           set -euo pipefail
-          "${RUNNER_TEMP}/gradle-8.14.6/bin/gradle" -p android --no-daemon --stacktrace :app:assembleDebug :app:lintDebug
+          "${RUNNER_TEMP}/gradle-8.14.6/bin/gradle" -p android --no-daemon --stacktrace --info :app:assembleDebug :app:lintDebug
           echo '::notice::Foundation compile only; no device smoke, release signing, camera, OCR, Compose or parity accepted.'
+      # Diagnostic only: compare both success and failure without changing resolution.
+      # Keep the original compile outcome; never retry, install, or trust probe bytes.
+      - name: Record bounded public plugin repository diagnostics (NOT a build gate)
+        if: ${{ !cancelled() && (steps.compile.outcome == 'success' || steps.compile.outcome == 'failure') }}
+        shell: bash
+        env:
+          COMPILE_OUTCOME: ${{ steps.compile.outcome }}
+        run: |
+          set -euo pipefail
+          printf 'PLUGIN_DIAGNOSTIC compile=%s image=%s imageVersion=%s\n' "$COMPILE_OUTCOME" "${ImageOS:-unknown}" "${ImageVersion:-unknown}"
+          java -version 2>&1
+          marker='org/jetbrains/kotlin/android/org.jetbrains.kotlin.android.gradle.plugin/2.3.21/org.jetbrains.kotlin.android.gradle.plugin-2.3.21.pom'
+          implementation='org/jetbrains/kotlin/kotlin-gradle-plugin/2.3.21/kotlin-gradle-plugin-2.3.21.pom'
+          probe() {
+            local label="$1" url="$2" result rc=0
+            # Do not print response bodies, headers, redirect URLs, or environment.
+            result="$(curl --disable --silent --proto '=https' --proto-redir '=https' --tlsv1.2 --location --max-redirs 3 --connect-timeout 5 --max-time 15 --max-filesize 1048576 --output /dev/null --write-out 'http=%{http_code} dns=%{time_namelookup} connect=%{time_connect} tls=%{time_appconnect} total=%{time_total} redirects=%{num_redirects} ssl_verify=%{ssl_verify_result}' "$url" 2>/dev/null)" || rc=$?
+            printf 'PLUGIN_PROBE label=%s curl_exit=%s %s\n' "$label" "$rc" "$result"
+          }
+          probe google-marker "https://dl.google.com/dl/android/maven2/$marker"
+          probe central-marker "https://repo.maven.apache.org/maven2/$marker"
+          probe portal-marker "https://plugins.gradle.org/m2/$marker"
+          probe central-implementation "https://repo.maven.apache.org/maven2/$implementation"
+          probe google-agp-control 'https://dl.google.com/dl/android/maven2/com/android/tools/build/gradle/8.13.2/gradle-8.13.2.pom'
+          echo 'PLUGIN_DIAGNOSTIC: post-build HTTPS observations only; not a Gradle resolution, integrity, or legal approval.'
