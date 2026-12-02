@@ -1589,10 +1589,7 @@ jobs:
           assert set(x["official"]) == {"pom", "jar", "sources", "license"}
           assert all(re.fullmatch(r"[0-9a-f]{64}", v["sha256"]) for v in x["official"].values())
           assert x["binary"]["marker"] == "androidx/annotation/NonNull.class"
-          assert x["publishedSources"]["marker"] in tuple(
-              prefix + "androidx/annotation/NonNull." + suffix
-              for prefix in ("", "commonMain/", "jvmMain/", "androidMain/", "jvmAndAndroidMain/")
-              for suffix in ("kt", "java"))
+          assert x["publishedSources"]["marker"] == "jvmMain/androidx/annotation/NonNull.jvm.kt"
           assert x["releaseRangeSourceProbe"]["commit"] == "87b88ad088cc9b18d4ab75611fc8b74e8b01c24a"
           assert x["releaseRangeSourceProbe"]["noticeClosure"] == "NOT_VERIFIED"
           assert x["releaseNoticeClosure"] == x["licenseClosure"] == "NOT_VERIFIED"
