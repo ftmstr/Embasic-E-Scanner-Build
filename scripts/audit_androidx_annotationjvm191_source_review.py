@@ -25,10 +25,11 @@ ROOT_LICENSE_SHA = "809fa1ed21450f59827d1e9aec720bbc4b687434fa22283c6cb5dd82a47a
 PUBLISHED_SHA256 = {}
 CLASS = "androidx/annotation/NonNull.class"
 SOURCE = "androidx/annotation/NonNull.kt"
-# Candidate source layouts; the hosted receipt must establish the actual path.
+# Exact layouts only. The published JVM archive uses the platform suffix.
+PUBLISHED_JVM_SOURCE = "jvmMain/androidx/annotation/NonNull.jvm.kt"
 SOURCE_PATHS = tuple(prefix + "androidx/annotation/NonNull." + suffix
                      for prefix in ("", "commonMain/", "jvmMain/", "androidMain/", "jvmAndAndroidMain/")
-                     for suffix in ("kt", "java"))
+                     for suffix in ("kt", "java")) + (PUBLISHED_JVM_SOURCE,)
 
 class SourceLayoutError(AuditError):
     """Retain bounded metadata, not source content, on marker failure."""
@@ -40,7 +41,7 @@ class SourceLayoutError(AuditError):
         def safe_path(name):
             return len(name) <= 240 and re.fullmatch(r"[A-Za-z0-9_.$/+-]+", name)
         candidates = sorted(n for n in names if n.rsplit("/", 1)[-1] in
-                            ("NonNull.kt", "NonNull.java") and safe_path(n))
+                            ("NonNull.kt", "NonNull.java", PUBLISHED_JVM_SOURCE.rsplit("/", 1)[-1]) and safe_path(n))
         source_paths = sorted(n for n in names if n.endswith((".kt", ".java")) and safe_path(n))
         self.details = {
             "reason": reason, "configuredMatches": found,

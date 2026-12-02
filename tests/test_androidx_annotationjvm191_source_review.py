@@ -60,6 +60,27 @@ class AnnotationJvmTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.data["sources"] = archive(path, b"Licensed under the Apache License, Version 2.0")
                 self.assertEqual(self.run_audit()["publishedSources"]["marker"], path)
+    def test_published_jvm_filename(self):
+        path = "jvmMain/androidx/annotation/NonNull.jvm.kt"
+        self.data["sources"] = archive(path, b"Licensed under the Apache License, Version 2.0")
+        self.assertEqual(self.run_audit()["publishedSources"]["marker"], path)
+
+    def test_published_and_legacy_markers_are_ambiguous(self):
+        path = "jvmMain/androidx/annotation/NonNull.jvm.kt"
+        self.data["sources"] = archive(path, b"fixture", a.SOURCE)
+        with self.assertRaises(a.SourceLayoutError) as ctx:
+            self.run_audit()
+        self.assertEqual(ctx.exception.details["reason"], "AMBIGUOUS")
+        self.assertCountEqual(ctx.exception.details["nonNullCandidates"], [path, a.SOURCE])
+
+    def test_jvm_filename_in_unobserved_layout_is_diagnostic_only(self):
+        path = "commonMain/androidx/annotation/NonNull.jvm.kt"
+        self.data["sources"] = archive(path, b"Licensed under the Apache License, Version 2.0")
+        with self.assertRaises(a.SourceLayoutError) as ctx:
+            self.run_audit()
+        self.assertEqual(ctx.exception.details["reason"], "MISSING")
+        self.assertEqual(ctx.exception.details["nonNullCandidates"], [path])
+
     def test_ambiguous_source_rejected(self):
         self.data["sources"] = archive(a.SOURCE, b"Licensed under the Apache License, Version 2.0", a.SOURCE_PATHS[1])
         with self.assertRaisesRegex(a.AuditError, "ambiguous NonNull source"):
