@@ -7,6 +7,8 @@ package com.embasic.escanner.android
  * Reject folded, self-intersecting, tiny or non-canonical persisted polygons.
  */
 internal data class PageQuadRecipe private constructor(val coordinates: List<Int>) {
+    fun isValid(): Boolean = valid(coordinates)
+
     fun encode(): String = (0..3).joinToString(";") { i ->
         "${coordinates[i * 2]},${coordinates[i * 2 + 1]}"
     }

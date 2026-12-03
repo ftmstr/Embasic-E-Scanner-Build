@@ -1,5 +1,8 @@
 package com.embasic.escanner.android
 
+import com.embasic.escanner.android.PhysicalDeviceAcceptanceContract.DevicePlatform
+import com.embasic.escanner.android.PhysicalDeviceAcceptanceContract.PhysicalProbeId
+
 /**
  * Clean-room physical Android & Windows 10-probe evidence generator,
  * prerequisite preflight gate & sanitized failure-log schema contract (REL-02).

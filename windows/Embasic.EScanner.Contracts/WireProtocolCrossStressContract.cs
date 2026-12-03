@@ -90,8 +90,7 @@ public static class WireProtocolCrossStressContract
         string mime,
         string sha256)
     {
-        string json = $"{{"protocolVersion":1,"sessionId":"{sessionId}","pageId":"{pageId}"," +
-                      $""order":{orderText},"byteSize":{byteSize},"mime":"{mime}","sha256":"{sha256}"}}";
+        string json = FormattableString.Invariant($$"""{"protocolVersion":1,"sessionId":"{{sessionId}}","pageId":"{{pageId}}","order":{{orderText}},"byteSize":{{byteSize}},"mime":"{{mime}}","sha256":"{{sha256}}"}""");
         return Encoding.ASCII.GetBytes(json);
     }
 

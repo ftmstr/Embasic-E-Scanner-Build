@@ -127,7 +127,7 @@ internal static class UiLocalizationThemeStressContract
                 var state = decoded;
                 for (int i = 0; i < cycles; i++)
                 {
-                    var next = state with { Language = state.Language.Toggled(), Theme = state.Theme.Next() };
+                    var next = state with { Language = state.Language.Toggle(), Theme = state.Theme.Next() };
                     state = UiPreferencesState.Decode(next.Encode());
                 }
                 return new UxStressCaseResult(true, UxStressVerdict.ACCEPTED_PREFS_ROUNDTRIP_100, state.Theme.Resolve(input.SystemDark), state.Language, state.Theme, false);
@@ -172,7 +172,7 @@ internal static class UiLocalizationThemeStressContract
         var state = new UiPreferencesState();
         for (int i = 0; i < 100; i++)
         {
-            state = UiPreferencesState.Decode((state with { Language = state.Language.Toggled(), Theme = state.Theme.Next() }).Encode());
+            state = UiPreferencesState.Decode((state with { Language = state.Language.Toggle(), Theme = state.Theme.Next() }).Encode());
         }
         if (state != new UiPreferencesState(AppLanguage.Tr, ThemePreference.Light))
             throw new InvalidDataException("100-cycle roundtrip mismatch");

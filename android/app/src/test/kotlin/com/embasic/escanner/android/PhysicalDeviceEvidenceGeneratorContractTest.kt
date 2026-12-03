@@ -1,5 +1,7 @@
 package com.embasic.escanner.android
 
+import com.embasic.escanner.android.PhysicalDeviceAcceptanceContract.DevicePlatform
+
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

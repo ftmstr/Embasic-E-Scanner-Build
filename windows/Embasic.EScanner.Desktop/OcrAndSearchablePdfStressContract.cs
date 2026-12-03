@@ -185,9 +185,7 @@ internal static class OcrAndSearchablePdfStressContract
                 DocumentQualityVerdict.Acceptable,
                 words);
             var stream = SearchablePdfTextLayerContract.BuildInvisibleTextContentStream(eval);
-            if (!stream.Emitted || !stream.ContentStreamAscii.StartsWith("BT
-3 Tr
-", StringComparison.Ordinal))
+            if (!stream.Emitted || !stream.ContentStreamAscii.StartsWith("BT\n3 Tr\n", StringComparison.Ordinal))
                 allInvisible = false;
             foreach (char ch in stream.ContentStreamAscii)
             {

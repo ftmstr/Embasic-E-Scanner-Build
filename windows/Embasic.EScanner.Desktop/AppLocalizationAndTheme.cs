@@ -98,7 +98,7 @@ internal enum StringKey
 
 internal static class AppLocalizationContract
 {
-    private static readonly IReadOnlyDictionary<string, StringKey> WireLookup =
+    private static readonly Dictionary<string, StringKey> WireLookup =
         new Dictionary<string, StringKey>(StringComparer.Ordinal)
         {
         ["app_brand"] = StringKey.AppBrand,

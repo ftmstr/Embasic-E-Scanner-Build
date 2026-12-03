@@ -114,8 +114,7 @@ object WireProtocolCrossStressContract {
         mime: String,
         sha256: String
     ): ByteArray {
-        val json = "{"protocolVersion":1,"sessionId":"$sessionId","pageId":"$pageId"," +
-            ""order":$orderText,"byteSize":$byteSize,"mime":"$mime","sha256":"$sha256"}"
+        val json = """{"protocolVersion":1,"sessionId":"$sessionId","pageId":"$pageId","order":$orderText,"byteSize":$byteSize,"mime":"$mime","sha256":"$sha256"}"""
         return json.toByteArray(Charsets.US_ASCII)
     }
 
