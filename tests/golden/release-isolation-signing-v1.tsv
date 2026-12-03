@@ -1,0 +1,9 @@
+# caseId	platform	isReleaseVariant	isDebuggable	allowBackup	adSdkInCore	docPayloadToAd	telemetryInCore	internetInOfflineCore	v2V3OrAuthenticode	nonTestCert	certSha256	publisherMatched	expectedIsolated	expectedSignedOk	expectedVerdict	expectedReleaseApproved
+REL3-01	ANDROID_AAB	false	true	false	false	false	false	false	false	false		true	true	false	OPEN_UNSIGNED_OR_PRE_RELEASE	false
+REL3-02	ANDROID_AAB	true	false	false	false	false	false	false	true	true	a1b2c3d4e5f60718293a4b5c6d7e8f901a2b3c4d5e6f708192a3b4c5d6e7f809	true	true	true	READY_FOR_HUMAN_RELEASE_REVIEW	false
+REL3-03	WINDOWS_MSIX	true	false	false	false	false	false	false	true	true	f9e8d7c6b5a4938271605f4e3d2c1b0a9f8e7d6c5b4a39281706f5e4d3c2b1a0	true	true	true	READY_FOR_HUMAN_RELEASE_REVIEW	false
+REL3-04	ANDROID_AAB	true	false	false	true	false	false	false	true	true	a1b2c3d4e5f60718293a4b5c6d7e8f901a2b3c4d5e6f708192a3b4c5d6e7f809	true	false	true	REJECTED_AD_PRIVACY_LEAK	false
+REL3-05	WINDOWS_MSIX	true	false	false	false	true	true	true	true	true	f9e8d7c6b5a4938271605f4e3d2c1b0a9f8e7d6c5b4a39281706f5e4d3c2b1a0	true	false	true	REJECTED_AD_PRIVACY_LEAK	false
+REL3-06	ANDROID_APK	true	true	true	false	false	false	false	true	true	a1b2c3d4e5f60718293a4b5c6d7e8f901a2b3c4d5e6f708192a3b4c5d6e7f809	true	true	false	REJECTED_INVALID_SIGNING_CONFIG	false
+REL3-07	ANDROID_AAB	true	false	false	false	false	false	false	true	false	bad_sha	true	true	false	REJECTED_INVALID_SIGNING_CONFIG	false
+REL3-08	WINDOWS_MSIX	true	false	false	false	false	false	false	false	true	f9e8d7c6b5a4938271605f4e3d2c1b0a9f8e7d6c5b4a39281706f5e4d3c2b1a0	false	true	false	REJECTED_INVALID_SIGNING_CONFIG	false

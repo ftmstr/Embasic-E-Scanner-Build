@@ -14,7 +14,7 @@ namespace Embasic.EScanner.Desktop;
 /// or signed release), and its runtime/visual QA is still NOT VERIFIED.
 /// </summary>
 internal readonly record struct RasterPdfPage(string ImagePath, int RotationDegrees,
-    PageQuadRecipe? Quad = null);
+    PageQuadRecipe? Quad = null, OcrPageEvaluation? OcrText = null);
 
 internal static class RasterPdfWriter
 {
@@ -92,12 +92,21 @@ internal static class RasterPdfWriter
         Begin(1);
         W("<< /Type /Catalog /Pages 2 0 R >>\n"); End();
 
+        bool anySearchableText = images.Any(p => p.OcrText is { IsAdmitted: true });
+        int firstPageId = anySearchableText ? 4 : 3;
         Begin(2);
         W("<< /Type /Pages /Kids [ ");
         for (int i = 0; i < images.Count; i++)
-            W((3 + i * 3).ToString(Invariant) + " 0 R ");
+            W((firstPageId + i * 3).ToString(Invariant) + " 0 R ");
         W("] /Count " + images.Count.ToString(Invariant) + " >>\n");
         End();
+
+        if (anySearchableText)
+        {
+            Begin(3);
+            W(SearchablePdfTextLayerContract.FontObjectDict + "\n");
+            End();
+        }
 
         for (int i = 0; i < images.Count; i++)
         {
@@ -113,17 +122,23 @@ internal static class RasterPdfWriter
                 compressed = buffer.ToArray();
             }
 
-            int pageId = 3 + 3 * i, contentId = pageId + 1, imageId = pageId + 2;
+            int pageId = firstPageId + 3 * i, contentId = pageId + 1, imageId = pageId + 2;
+            var ocrEval = images[i].OcrText;
+            var textLayer = ocrEval is not null
+                ? SearchablePdfTextLayerContract.BuildInvisibleTextContentStream(ocrEval)
+                : new SearchableTextLayerResult(false, 0, string.Empty);
+            string fontRes = textLayer.Emitted ? " /Font << /F1 3 0 R >>" : string.Empty;
             Begin(pageId);
             W("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] " +
-              "/Resources << /XObject << /Im0 " + imageId + " 0 R >> >> " +
+              "/Resources << /XObject << /Im0 " + imageId + " 0 R >>" + fontRes + " >> " +
               "/Contents " + contentId + " 0 R >>\n"); End();
 
             // Scale AFTER applying orientation, preserving original RGB bytes.
-            // Single PDF image affine matrix, no destructive image rewrite.
+            // Single PDF image affine matrix + optional invisible Tr 3 OCR text layer.
+            string imageCmd = PageRotationRecipe.PdfImageCommand(
+                width, height, images[i].RotationDegrees);
             byte[] commands = Encoding.ASCII.GetBytes(
-                PageRotationRecipe.PdfImageCommand(
-                    width, height, images[i].RotationDegrees));
+                textLayer.Emitted ? imageCmd + textLayer.ContentStreamAscii : imageCmd);
             Begin(contentId);
             W("<< /Length " + commands.Length.ToString(Invariant) + " >>\nstream\n");
             output.Write(commands);

@@ -1,0 +1,8 @@
+caseId	resolvedNotice	missingNotice	selectedPlugins	pomNotCached	pomNoDirectLic	pomUnreadable	winBuildToolsOk	rootLicenseOk	thirdPartyIntact	expectedVerdict	expectedSpdxConcluded	expectedReleaseApproved
+LEG-01	9	85	147	12	30	0	false	false	true	OPEN_HARD_GATE	NOASSERTION	false
+LEG-02	50	44	147	5	15	0	false	false	true	OPEN_HARD_GATE	NOASSERTION	false
+LEG-03	94	0	147	12	30	0	false	false	true	OPEN_HARD_GATE	NOASSERTION	false
+LEG-04	94	0	147	0	0	0	false	false	true	OPEN_HARD_GATE	NOASSERTION	false
+LEG-05	94	0	147	0	0	0	true	true	false	REJECTED_TAMPERED_THIRD_PARTY	NOASSERTION	false
+LEG-06	94	0	147	0	0	0	true	true	true	CLOSED_PENDING_HUMAN_SIGNOFF	NOASSERTION	false
+LEG-07	9	-1	147	12	30	0	false	false	true	REJECTED_INVALID_INPUT	NOASSERTION	false

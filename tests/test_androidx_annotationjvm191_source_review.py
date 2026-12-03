@@ -81,6 +81,15 @@ class AnnotationJvmTests(unittest.TestCase):
         self.assertEqual(ctx.exception.details["reason"], "MISSING")
         self.assertEqual(ctx.exception.details["nonNullCandidates"], [path])
 
+    def test_additional_unconfigured_marker_is_ambiguous(self):
+        path = "other/androidx/annotation/NonNull.jvm.kt"
+        self.data["sources"] = archive(a.PUBLISHED_JVM_SOURCE, b"Licensed under the Apache License, Version 2.0", path)
+        with self.assertRaises(a.SourceLayoutError) as ctx:
+            self.run_audit()
+        self.assertEqual(ctx.exception.details["reason"], "AMBIGUOUS")
+        self.assertEqual(ctx.exception.details["configuredMatches"], [a.PUBLISHED_JVM_SOURCE])
+        self.assertCountEqual(ctx.exception.details["nonNullCandidates"], [a.PUBLISHED_JVM_SOURCE, path])
+
     def test_ambiguous_source_rejected(self):
         self.data["sources"] = archive(a.SOURCE, b"Licensed under the Apache License, Version 2.0", a.SOURCE_PATHS[1])
         with self.assertRaisesRegex(a.AuditError, "ambiguous NonNull source"):

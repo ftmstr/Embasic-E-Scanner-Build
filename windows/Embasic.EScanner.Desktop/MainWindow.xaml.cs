@@ -23,6 +23,7 @@ public sealed partial class MainWindow : Window
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "Embasic", "E-Scanner", "originals");
     private bool _busy;
+    private UiPreferencesState _uiPrefs = new();
     private const long MaxBytes = 64L * 1024L * 1024L;
     private const int MaxPages = 100;
 
@@ -30,10 +31,79 @@ public sealed partial class MainWindow : Window
     {
         InitializeComponent();
         Directory.CreateDirectory(_privateRoot);
+        LoadUiPreferences();
+        ApplyLocalizationAndTheme();
         PageStack.Loaded += async (_, _) => await RestoreAsync();
     }
 
     private string ManifestPath => Path.Combine(_privateRoot, "workspace-v1.txt");
+    private string UiPrefsPath => Path.Combine(_privateRoot, "ui-prefs-v1.txt");
+
+    private void LoadUiPreferences()
+    {
+        try
+        {
+            if (File.Exists(UiPrefsPath))
+                _uiPrefs = UiPreferencesState.Decode(File.ReadAllText(UiPrefsPath, Encoding.UTF8));
+        }
+        catch { _uiPrefs = new UiPreferencesState(); }
+    }
+
+    private void SaveUiPreferences()
+    {
+        try
+        {
+            File.WriteAllText(UiPrefsPath, _uiPrefs.Encode(), Encoding.UTF8);
+        }
+        catch { /* non-fatal preference write */ }
+    }
+
+    private EffectiveTheme CurrentEffectiveTheme() =>
+        _uiPrefs.Theme.Resolve(RootGrid.ActualTheme == ElementTheme.Dark);
+
+    private static Windows.UI.Color ArgbToWinUiColor(uint argb) => Windows.UI.Color.FromArgb(
+        (byte)((argb >> 24) & 0xFF),
+        (byte)((argb >> 16) & 0xFF),
+        (byte)((argb >> 8) & 0xFF),
+        (byte)(argb & 0xFF));
+
+    private void ApplyLocalizationAndTheme()
+    {
+        var lang = _uiPrefs.Language;
+        RootGrid.RequestedTheme = _uiPrefs.Theme switch
+        {
+            ThemePreference.Light => ElementTheme.Light,
+            ThemePreference.Dark => ElementTheme.Dark,
+            _ => ElementTheme.Default,
+        };
+        var tokens = ThemeColorTokens.ForEffectiveTheme(CurrentEffectiveTheme());
+        BrandText.Foreground = new SolidColorBrush(ArgbToWinUiColor(tokens.PrimaryArgb));
+        BrandText.Text = AppStrings.Get(StringKey.AppBrand, lang);
+        TitleText.Text = AppStrings.Get(StringKey.WorkspaceTitle, lang);
+        SubtitleText.Text = AppStrings.Get(StringKey.WorkspaceSubtitle, lang);
+        AddImagesButton.Content = AppStrings.Get(StringKey.AddImages, lang);
+        SavePdfButton.Content = AppStrings.Get(StringKey.SavePdf, lang);
+        LanguageToggleButton.Content = $"{AppStrings.Get(StringKey.LanguageLabel, lang)}: {lang.Code().ToUpperInvariant()}";
+        ThemeToggleButton.Content = AppStrings.Format(
+            StringKey.ThemeModeCycle, lang, AppStrings.ThemeDisplayName(_uiPrefs.Theme, lang));
+        PageCount.Text = AppStrings.Format(StringKey.PageCount, lang, _pages.Count);
+    }
+
+    private async void LanguageToggle_Click(object sender, RoutedEventArgs e)
+    {
+        _uiPrefs = _uiPrefs with { Language = _uiPrefs.Language.Toggle() };
+        SaveUiPreferences();
+        ApplyLocalizationAndTheme();
+        await RenderPagesAsync();
+    }
+
+    private async void ThemeToggle_Click(object sender, RoutedEventArgs e)
+    {
+        _uiPrefs = _uiPrefs with { Theme = _uiPrefs.Theme.Next() };
+        SaveUiPreferences();
+        ApplyLocalizationAndTheme();
+        await RenderPagesAsync();
+    }
 
     private async Task RestoreAsync()
     {
@@ -232,14 +302,15 @@ public sealed partial class MainWindow : Window
     private async Task RenderPagesAsync()
     {
         PageStack.Children.Clear();
-        PageCount.Text = $"{_pages.Count} sayfa";
+        var lang = _uiPrefs.Language;
+        var cardTokens = ThemeColorTokens.ForEffectiveTheme(CurrentEffectiveTheme());
+        PageCount.Text = AppStrings.Format(StringKey.PageCount, lang, _pages.Count);
         SavePdfButton.IsEnabled = !_busy && _pages.Count > 0;
         for (int index = 0; index < _pages.Count; index++)
         {
             var page = _pages[index];
             var card = new Border {
-                Background = new SolidColorBrush(
-                    Microsoft.UI.Colors.AliceBlue),
+                Background = new SolidColorBrush(ArgbToWinUiColor(cardTokens.SurfaceVariantArgb)),
                 CornerRadius = new CornerRadius(10),
                 Padding = new Thickness(12),
             };
@@ -260,7 +331,7 @@ public sealed partial class MainWindow : Window
             row.Children.Add(thumbnail);
             var controls = new StackPanel { Spacing = 7, VerticalAlignment = VerticalAlignment.Center };
             controls.Children.Add(new TextBlock {
-                Text = $"Sayfa {index + 1} · {page.FileName[(page.FileName.LastIndexOf('.') + 1)..].ToUpperInvariant()}",
+                Text = $"{AppStrings.Format(StringKey.PageTitle, lang, index + 1)} · {page.FileName[(page.FileName.LastIndexOf('.') + 1)..].ToUpperInvariant()}",
                 FontSize = 17, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold
             });
             controls.Children.Add(new TextBlock {
@@ -275,30 +346,30 @@ public sealed partial class MainWindow : Window
             up.Click += async (_, _) => await MovePageAsync(selected, selected - 1);
             var down = new Button { Content = "↓", IsEnabled = index < _pages.Count - 1 };
             down.Click += async (_, _) => await MovePageAsync(selected, selected + 1);
-            var delete = new Button { Content = "Sil" };
+            var delete = new Button { Content = AppStrings.Get(StringKey.DeletePage, lang) };
             delete.Click += async (_, _) => await RemovePageAsync(selected);
             buttons.Children.Add(up);
             buttons.Children.Add(down);
             buttons.Children.Add(delete);
             controls.Children.Add(buttons);
             var editButtons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-            var rotate = new Button { Content = "↻ 90°" };
+            var rotate = new Button { Content = AppStrings.Get(StringKey.Rotate90, lang) };
             rotate.Click += async (_, _) => await RotatePageAsync(selected);
-            var reset = new Button { Content = "Sıfırla", IsEnabled = page.RotationDegrees != 0 };
+            var reset = new Button { Content = AppStrings.Get(StringKey.ResetRotation, lang), IsEnabled = page.RotationDegrees != 0 };
             reset.Click += async (_, _) => await ResetPageRotationAsync(selected);
             editButtons.Children.Add(rotate);
             editButtons.Children.Add(reset);
-            var crop = new Button { Content = "4 köşe" };
+            var crop = new Button { Content = AppStrings.Get(StringKey.Crop4Corners, lang) };
             crop.Click += async (_, _) => await EditQuadAsync(selected);
             editButtons.Children.Add(crop);
             controls.Children.Add(editButtons);
             var exportButtons = new StackPanel {
                 Orientation = Orientation.Horizontal, Spacing = 8
             };
-            var saveJpg = new Button { Content = "JPG dışa aktar" };
+            var saveJpg = new Button { Content = AppStrings.Get(StringKey.ExportJpeg, lang) };
             saveJpg.Click += async (_, _) =>
                 await ExportPageImageAsync(selected, PageImageFormat.Jpeg);
-            var savePng = new Button { Content = "PNG dışa aktar" };
+            var savePng = new Button { Content = AppStrings.Get(StringKey.ExportPng, lang) };
             savePng.Click += async (_, _) =>
                 await ExportPageImageAsync(selected, PageImageFormat.Png);
             exportButtons.Children.Add(saveJpg);

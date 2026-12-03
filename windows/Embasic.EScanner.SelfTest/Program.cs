@@ -400,6 +400,257 @@ Console.WriteLine("PASS: " + validWires + " accepted, " + invalidWires +
         "10 invalid policies and two concurrent single-winner races");
 }
 
+
+// NET-02: QR pairing session, ephemeral 256-bit token / 128-bit nonce & replay guard.
+string qrFixture = Path.Combine(AppContext.BaseDirectory, "qr-pairing-v1.tsv");
+if (!File.Exists(qrFixture))
+{
+    Console.Error.WriteLine("FAIL: missing qr-pairing-v1.tsv fixture");
+    return 1;
+}
+int qrRows = 0;
+foreach (string row in File.ReadLines(qrFixture))
+{
+    if (string.IsNullOrWhiteSpace(row) || row.StartsWith('#')) continue;
+    string[] parts = row.Split('\t');
+    if (parts.Length != 3)
+    {
+        Console.Error.WriteLine("FAIL: invalid qr-pairing-v1.tsv row");
+        return 1;
+    }
+    var parsed = QrPairingSession.ParsePayloadUri(parts[1]);
+    bool allowed = parts[2] == "ALLOW";
+    if ((parsed is not null) != allowed)
+    {
+        Console.Error.WriteLine($"FAIL: qr-pairing golden mismatch {parts[0]}");
+        return 1;
+    }
+    qrRows++;
+}
+if (qrRows != 10)
+{
+    Console.Error.WriteLine($"FAIL: expected 10 qr-pairing traces, got {qrRows}");
+    return 1;
+}
+string samplePin = new string('c', 64);
+var issuedQr = QrPairingSession.Issue("192.168.1.42:8443", samplePin, 10_000, 60_000);
+if (issuedQr is null || issuedQr.RawToken == issuedQr.Session.TokenSha256 ||
+    QrPairingSession.Sha256LowerHex(issuedQr.RawToken) != issuedQr.Session.TokenSha256)
+{
+    Console.Error.WriteLine("FAIL: QR session issuance / SHA-256 invariant violated");
+    return 1;
+}
+var qrCoord = new QrPairingCoordinator();
+var qrGate = qrCoord.Register(issuedQr.Session);
+if (qrGate is null ||
+    qrCoord.ConsumeAndAuthenticate(issuedQr.QrPayloadUri, 9_999) != QrPairingCoordinator.ConsumeDecision.RejectedExpired ||
+    qrCoord.ConsumeAndAuthenticate(issuedQr.QrPayloadUri, 15_000) != QrPairingCoordinator.ConsumeDecision.Accepted ||
+    qrGate.CurrentPhase != ReceiveGateV1.Phase.Authorized ||
+    qrCoord.ConsumeAndAuthenticate(issuedQr.QrPayloadUri, 15_001) != QrPairingCoordinator.ConsumeDecision.RejectedReplay)
+{
+    Console.Error.WriteLine("FAIL: QR coordinator admission / rollback / replay guard failed");
+    return 1;
+}
+var raceQr = QrPairingSession.Issue("10.0.0.12:8443", samplePin, 1_000, 60_000)!;
+if (qrCoord.Register(raceQr.Session) is null) return 1;
+int qrAccepted = 0;
+System.Threading.Tasks.Parallel.For(0, 24, _ =>
+{
+    if (qrCoord.ConsumeAndAuthenticate(raceQr.QrPayloadUri, 2_000) == QrPairingCoordinator.ConsumeDecision.Accepted)
+        System.Threading.Interlocked.Increment(ref qrAccepted);
+});
+if (qrAccepted != 1)
+{
+    Console.Error.WriteLine($"FAIL: concurrent QR replay admitted {qrAccepted} winners");
+    return 1;
+}
+Console.WriteLine($"PASS: {qrRows} shared QR pairing golden traces, token/nonce issuance and 24-thread replay guard");
+
+
+// NET-03: HTTPS/WSS SPKI/X509 SHA-256 certificate fingerprint pinning & MITM rejection.
+string pinFixture = Path.Combine(AppContext.BaseDirectory, "tls-pinning-v1.tsv");
+if (!File.Exists(pinFixture))
+{
+    Console.Error.WriteLine("FAIL: missing tls-pinning-v1.tsv fixture");
+    return 1;
+}
+int pinRows = 0;
+foreach (string row in File.ReadLines(pinFixture))
+{
+    if (string.IsNullOrWhiteSpace(row) || row.StartsWith('#')) continue;
+    string[] p = row.Split('\t');
+    if (p.Length != 10)
+    {
+        Console.Error.WriteLine("FAIL: invalid tls-pinning-v1.tsv row");
+        return 1;
+    }
+    var sans = string.IsNullOrEmpty(p[5]) ? Array.Empty<string>() : p[5].Split(';');
+    var cert = new TlsFingerprintPinVerifier.PresentedCertificate(
+        string.IsNullOrEmpty(p[3]) ? null : p[3],
+        string.IsNullOrEmpty(p[4]) ? null : p[4],
+        sans,
+        long.Parse(p[6]),
+        long.Parse(p[7]));
+    var expectedPinDecision = p[9] switch
+    {
+        "VERIFIED" => TlsFingerprintPinVerifier.PinDecision.Verified,
+        "REJECTED_MALFORMED_PIN" => TlsFingerprintPinVerifier.PinDecision.RejectedMalformedPin,
+        "REJECTED_EMPTY_CHAIN" => TlsFingerprintPinVerifier.PinDecision.RejectedEmptyChain,
+        "REJECTED_HOST_MISMATCH" => TlsFingerprintPinVerifier.PinDecision.RejectedHostMismatch,
+        "REJECTED_CERT_EXPIRED" => TlsFingerprintPinVerifier.PinDecision.RejectedCertExpired,
+        "REJECTED_PIN_MISMATCH" => TlsFingerprintPinVerifier.PinDecision.RejectedPinMismatch,
+        _ => throw new InvalidOperationException("Unknown pin decision: " + p[9])
+    };
+    var actualPinDecision = TlsFingerprintPinVerifier.Verify(p[1], p[2], cert, long.Parse(p[8]));
+    if (actualPinDecision != expectedPinDecision)
+    {
+        Console.Error.WriteLine($"FAIL: tls-pinning golden mismatch {p[0]} ({actualPinDecision} != {expectedPinDecision})");
+        return 1;
+    }
+    pinRows++;
+}
+if (pinRows != 10)
+{
+    Console.Error.WriteLine($"FAIL: expected 10 tls-pinning traces, got {pinRows}");
+    return 1;
+}
+string realSpki = TlsFingerprintPinVerifier.Sha256LowerHex(Encoding.UTF8.GetBytes("real-server-spki-v1"));
+string mitmSpki = TlsFingerprintPinVerifier.Sha256LowerHex(Encoding.UTF8.GetBytes("attacker-mitm-spki"));
+var pinIssued = QrPairingSession.Issue("192.168.1.42:8443", realSpki, 10_000, 60_000)!;
+var pinCoord = new QrPairingCoordinator();
+var pinGate = pinCoord.Register(pinIssued.Session)!;
+var mitmRes = TlsFingerprintPinVerifier.AuthorizePinnedSession(
+    pinCoord,
+    pinIssued.QrPayloadUri,
+    new TlsFingerprintPinVerifier.PresentedCertificate(mitmSpki, null, new[] { "192.168.1.42" }, 1_000, 100_000),
+    15_000);
+if (mitmRes.Authorized ||
+    mitmRes.PinResult != TlsFingerprintPinVerifier.PinDecision.RejectedPinMismatch ||
+    mitmRes.ConsumeResult is not null ||
+    pinGate.CurrentPhase != ReceiveGateV1.Phase.Pending)
+{
+    Console.Error.WriteLine("FAIL: MITM certificate admitted or consumed nonce");
+    return 1;
+}
+var okRes = TlsFingerprintPinVerifier.AuthorizePinnedSession(
+    pinCoord,
+    pinIssued.QrPayloadUri,
+    new TlsFingerprintPinVerifier.PresentedCertificate(realSpki, null, new[] { "192.168.1.42" }, 1_000, 100_000),
+    15_001);
+if (!okRes.Authorized || pinGate.CurrentPhase != ReceiveGateV1.Phase.Authorized)
+{
+    Console.Error.WriteLine("FAIL: valid pinned peer handshake rejected");
+    return 1;
+}
+Console.WriteLine($"PASS: {pinRows} shared TLS fingerprint pinning traces and MITM pre-nonce rejection");
+
+string netrPath = Path.Combine(AppContext.BaseDirectory, "lan-qr-tls-replay-rotation-v1.tsv");
+if (!File.Exists(netrPath))
+{
+    Console.Error.WriteLine($"FAIL: missing NET-02/NET-03 stress golden fixture: {netrPath}");
+    return 1;
+}
+int netrRows = 0;
+foreach (string rawLine in File.ReadLines(netrPath))
+{
+    if (string.IsNullOrWhiteSpace(rawLine) || rawLine.StartsWith('#')) continue;
+    string[] p = rawLine.Split('\t');
+    if (p.Length != 14)
+    {
+        Console.Error.WriteLine($"FAIL: invalid lan-qr-tls-replay-rotation-v1 row: {rawLine}");
+        return 1;
+    }
+    if (!LanQrTlsReplayAndRotationContract.TryParseDomain(p[1], out var nDomain) ||
+        !LanQrTlsReplayAndRotationContract.TryParsePlatform(p[2], out var nPlatform) ||
+        !LanQrTlsReplayAndRotationContract.TryParseCertRotationMode(p[8], out var nRot) ||
+        !LanQrTlsReplayAndRotationContract.TryParseSanMatchMode(p[9], out var nSan) ||
+        !LanQrTlsReplayAndRotationContract.TryParseVerdict(p[12], out var expNetrVerdict))
+    {
+        Console.Error.WriteLine($"FAIL: could not parse NET-02/NET-03 golden enum in {p[0]}");
+        return 1;
+    }
+    var netrActual = LanQrTlsReplayAndRotationContract.EvaluateScenario(new ReplayRotationScenarioInput(
+        Domain: nDomain,
+        Platform: nPlatform,
+        WorkerThreads: int.Parse(p[3]),
+        NowOffsetMillis: long.Parse(p[4]),
+        MitmBeforePeer: bool.Parse(p[5]),
+        ReplayAfterSuccess: bool.Parse(p[6]),
+        ReregisterUsedNonce: bool.Parse(p[7]),
+        CertRotationMode: nRot,
+        SanMatchMode: nSan,
+        CertValidityOk: bool.Parse(p[10])));
+    if (netrActual.Accepted != bool.Parse(p[11]) ||
+        netrActual.Verdict != expNetrVerdict ||
+        netrActual.ReleaseApproved != bool.Parse(p[13]) ||
+        netrActual.ReleaseApproved)
+    {
+        Console.Error.WriteLine($"FAIL: NET-02/NET-03 mismatch on {p[0]} ({netrActual.Verdict} != {expNetrVerdict})");
+        return 1;
+    }
+    netrRows++;
+}
+if (netrRows != 15)
+{
+    Console.Error.WriteLine($"FAIL: expected 15 NET-02/NET-03 replay/rotation traces, got {netrRows}");
+    return 1;
+}
+Console.WriteLine($"PASS: {netrRows} shared LAN QR+TLS concurrent race, nonce replay & SPKI cert rotation traces");
+
+string wpcsPath = Path.Combine(AppContext.BaseDirectory, "wire-protocol-cross-stress-v1.tsv");
+if (!File.Exists(wpcsPath))
+{
+    Console.Error.WriteLine($"FAIL: missing NET-01 wire cross-stress fixture: {wpcsPath}");
+    return 1;
+}
+int wpcsRows = 0;
+foreach (string rawLine in File.ReadLines(wpcsPath))
+{
+    if (string.IsNullOrWhiteSpace(rawLine) || rawLine.StartsWith('#')) continue;
+    string[] p = rawLine.Split('\t');
+    if (p.Length != 10)
+    {
+        Console.Error.WriteLine($"FAIL: invalid wire-protocol-cross-stress-v1 row: {rawLine}");
+        return 1;
+    }
+    if (!WireProtocolCrossStressContract.TryParseDomain(p[1], out var wDomain) ||
+        !WireProtocolCrossStressContract.TryParsePlatform(p[2], out var wPlatform) ||
+        !WireProtocolCrossStressContract.TryParseVerdict(p[9], out var expWVerdict))
+    {
+        Console.Error.WriteLine($"FAIL: could not parse NET-01 enum in {p[0]}");
+        return 1;
+    }
+    var wActual = WireProtocolCrossStressContract.EvaluateCase(new WireStressInput(
+        Domain: wDomain,
+        Platform: wPlatform,
+        MutationMode: p[3],
+        PayloadMode: p[4],
+        PageCount: int.Parse(p[5]),
+        NowOffsetMillis: long.Parse(p[6])));
+    if (wActual.Admitted != bool.Parse(p[7]) ||
+        wActual.ConfirmedPages != int.Parse(p[8]) ||
+        wActual.Verdict != expWVerdict ||
+        wActual.ReleaseApproved)
+    {
+        Console.Error.WriteLine($"FAIL: NET-01 mismatch on {p[0]} ({wActual.Verdict} != {expWVerdict})");
+        return 1;
+    }
+    wpcsRows++;
+}
+if (wpcsRows != 16)
+{
+    Console.Error.WriteLine($"FAIL: expected 16 NET-01 wire cross-stress traces, got {wpcsRows}");
+    return 1;
+}
+var wireBench = WireProtocolCrossStressContract.RunLiveBenchmark();
+if (!wireBench.Sequential1000Committed || !wireBench.Page1001Rejected ||
+    !wireBench.PartialRereadRecovered || wireBench.MalformedFramesRejected != 3 ||
+    wireBench.ReleaseApproved)
+{
+    Console.Error.WriteLine("FAIL: NET-01 live 1000-page & reread recovery benchmark failed");
+    return 1;
+}
+Console.WriteLine($"PASS: {wpcsRows} shared PageWireV1 / ReceiveGateV1 / PageTransferIntegrity cross-stress traces + 1000p cap");
 if (!DurableReceiveJournalSelfTest.Run()) return 1;
 
 return 0;

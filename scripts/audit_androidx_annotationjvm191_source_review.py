@@ -31,6 +31,9 @@ SOURCE_PATHS = tuple(prefix + "androidx/annotation/NonNull." + suffix
                      for prefix in ("", "commonMain/", "jvmMain/", "androidMain/", "jvmAndAndroidMain/")
                      for suffix in ("kt", "java")) + (PUBLISHED_JVM_SOURCE,)
 
+NONNULL_BASENAMES = {"NonNull.kt", "NonNull.java", "NonNull.jvm.kt"}
+
+
 class SourceLayoutError(AuditError):
     """Retain bounded metadata, not source content, on marker failure."""
     def __init__(self, names, found, raw):
@@ -41,7 +44,7 @@ class SourceLayoutError(AuditError):
         def safe_path(name):
             return len(name) <= 240 and re.fullmatch(r"[A-Za-z0-9_.$/+-]+", name)
         candidates = sorted(n for n in names if n.rsplit("/", 1)[-1] in
-                            ("NonNull.kt", "NonNull.java", PUBLISHED_JVM_SOURCE.rsplit("/", 1)[-1]) and safe_path(n))
+                            NONNULL_BASENAMES and safe_path(n))
         source_paths = sorted(n for n in names if n.endswith((".kt", ".java")) and safe_path(n))
         self.details = {
             "reason": reason, "configuredMatches": found,
@@ -105,7 +108,8 @@ def archive_info(kind, raw):
         required = CLASS if kind == "jar" else SOURCE
         if kind == "sources":
             found = [name for name in SOURCE_PATHS if name in names]
-            if len(found) != 1:
+            marker_count = sum(name.rsplit("/", 1)[-1] in NONNULL_BASENAMES for name in names)
+            if len(found) != 1 or marker_count != 1:
                 raise SourceLayoutError(names, found, raw)
             required = found[0]
         if required not in names:

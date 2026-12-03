@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -36,6 +37,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -82,37 +85,97 @@ class MainActivity : Activity() {
     // Picker response is accepted only for the originally selected page ID.
     private var pendingImagePageId: String? = null
     private var busy by mutableStateOf(true)
-    private var status by mutableStateOf("Yerel çalışma alanı yükleniyor…")
+    private var uiPrefs by mutableStateOf(UiPreferencesState())
+    private var status by mutableStateOf(AppStrings.get(StringKey.STATUS_LOADING, AppLanguage.TR))
     private val assets by lazy { File(filesDir, "originals").also { it.mkdirs() } }
     private val preferences by lazy { getSharedPreferences("scan-workspace-v1", MODE_PRIVATE) }
 
+    private fun updateUiPrefs(next: UiPreferencesState) {
+        uiPrefs = next
+        preferences.edit().putString("ui_prefs_v1", next.encode()).apply()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        uiPrefs = UiPreferencesState.decode(preferences.getString("ui_prefs_v1", null))
+        status = AppStrings.get(StringKey.STATUS_LOADING, uiPrefs.language)
         window.statusBarColor = Color.rgb(15, 23, 42)
         setContentView(ComposeView(this).apply {
-            setContent { MaterialTheme {
+            setContent {
+                val lang = uiPrefs.language
+                val effectiveTheme = uiPrefs.theme.resolve(isSystemInDarkTheme())
+                val tokens = ThemeColorTokens.forEffectiveTheme(effectiveTheme)
+                val colorScheme = if (effectiveTheme == EffectiveTheme.DARK) {
+                    darkColorScheme(
+                        primary = UiColor(tokens.primaryArgb),
+                        onPrimary = UiColor(tokens.onPrimaryArgb),
+                        background = UiColor(tokens.backgroundArgb),
+                        surface = UiColor(tokens.surfaceArgb),
+                        surfaceVariant = UiColor(tokens.surfaceVariantArgb),
+                        onSurface = UiColor(tokens.onSurfaceArgb),
+                        error = UiColor(tokens.dangerArgb)
+                    )
+                } else {
+                    lightColorScheme(
+                        primary = UiColor(tokens.primaryArgb),
+                        onPrimary = UiColor(tokens.onPrimaryArgb),
+                        background = UiColor(tokens.backgroundArgb),
+                        surface = UiColor(tokens.surfaceArgb),
+                        surfaceVariant = UiColor(tokens.surfaceVariantArgb),
+                        onSurface = UiColor(tokens.onSurfaceArgb),
+                        error = UiColor(tokens.dangerArgb)
+                    )
+                }
+                MaterialTheme(colorScheme = colorScheme) {
                 Surface(color = MaterialTheme.colorScheme.background) {
                     Column(
                         modifier = Modifier.fillMaxSize().padding(18.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Text("EMBASIC  /  E-SCANNER", style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary)
-                        Text("Tarama çalışma alanı", style = MaterialTheme.typography.headlineSmall)
-                        Text("Çevrimdışı · Cihazınıza kayıtlı · İlk kullanılabilir sürüm",
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(AppStrings.get(StringKey.APP_BRAND, lang),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary)
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                OutlinedButton(onClick = {
+                                    updateUiPrefs(uiPrefs.copy(language = lang.toggled()))
+                                }) {
+                                    Text("${AppStrings.get(StringKey.LANGUAGE_LABEL, lang)}: ${lang.displayName}")
+                                }
+                                OutlinedButton(onClick = {
+                                    updateUiPrefs(uiPrefs.copy(theme = uiPrefs.theme.next()))
+                                }) {
+                                    Text(AppStrings.format(
+                                        StringKey.THEME_MODE_CYCLE,
+                                        lang,
+                                        AppStrings.themeDisplayName(uiPrefs.theme, lang)
+                                    ))
+                                }
+                            }
+                        }
+                        Text(AppStrings.get(StringKey.WORKSPACE_TITLE, lang),
+                            style = MaterialTheme.typography.headlineSmall)
+                        Text(AppStrings.get(StringKey.WORKSPACE_SUBTITLE, lang),
                             style = MaterialTheme.typography.bodySmall)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(onClick = { openImages() }, enabled = !busy) {
-                                Text("Görsel ekle")
+                                Text(AppStrings.get(StringKey.ADD_IMAGES, lang))
                             }
                             OutlinedButton(onClick = { choosePdf() },
-                                enabled = !busy && pages.isNotEmpty()) { Text("PDF kaydet") }
+                                enabled = !busy && pages.isNotEmpty()) {
+                                Text(AppStrings.get(StringKey.SAVE_PDF, lang))
+                            }
                         }
                         Text(status, style = MaterialTheme.typography.bodySmall)
-                        if (busy) Text("İşlem sürüyor…", color = MaterialTheme.colorScheme.primary)
+                        if (busy) Text(AppStrings.get(StringKey.STATUS_BUSY, lang),
+                            color = MaterialTheme.colorScheme.primary)
                         if (pages.isEmpty() && !busy) {
                             Spacer(Modifier.height(24.dp))
-                            Text("Henüz sayfa yok. Görsel ekle ile PNG veya JPEG seçin.")
+                            Text(AppStrings.get(StringKey.EMPTY_WORKSPACE, lang))
                         }
                         LazyColumn(
                             modifier = Modifier.fillMaxWidth().weight(1f),
@@ -135,7 +198,8 @@ class MainActivity : Activity() {
                                             contentScale = ContentScale.Fit
                                         )
                                         Column(modifier = Modifier.weight(1f)) {
-                                            Text("Sayfa ${index + 1}", style = MaterialTheme.typography.titleMedium)
+                                            Text(AppStrings.format(StringKey.PAGE_TITLE, lang, index + 1),
+                                                style = MaterialTheme.typography.titleMedium)
                                             Text(page.extension.uppercase() + " · " +
                                                 (page.file.length() / 1024) + " KB",
                                                 style = MaterialTheme.typography.bodySmall)
@@ -153,24 +217,32 @@ class MainActivity : Activity() {
                                                     onClick = { movePage(index, index + 1) }
                                                 ) { Text("↓") }
                                                 OutlinedButton(enabled = !busy,
-                                                    onClick = { removePage(index) }) { Text("Sil") }
+                                                    onClick = { removePage(index) }) {
+                                                    Text(AppStrings.get(StringKey.DELETE_PAGE, lang))
+                                                }
                                             }
                                             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                                 OutlinedButton(enabled = !busy,
-                                                    onClick = { rotatePage(index) }) { Text("↻ 90°") }
+                                                    onClick = { rotatePage(index) }) {
+                                                    Text(AppStrings.get(StringKey.ROTATE_90, lang))
+                                                }
                                                 OutlinedButton(enabled = !busy && page.rotationDegrees != 0,
-                                                    onClick = { resetRotation(index) }) { Text("Sıfırla") }
+                                                    onClick = { resetRotation(index) }) {
+                                                    Text(AppStrings.get(StringKey.RESET_ROTATION, lang))
+                                                }
                                                 OutlinedButton(enabled = !busy,
-                                                    onClick = { editingPageId = page.id }) { Text("4 köşe") }
+                                                    onClick = { editingPageId = page.id }) {
+                                                    Text(AppStrings.get(StringKey.CROP_4_CORNERS, lang))
+                                                }
                                             }
                                             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                                 OutlinedButton(enabled = !busy,
                                                     onClick = { chooseImage(page, PageImageExportPlan.Format.JPEG) }) {
-                                                    Text("JPG dışa aktar")
+                                                    Text(AppStrings.get(StringKey.EXPORT_JPEG, lang))
                                                 }
                                                 OutlinedButton(enabled = !busy,
                                                     onClick = { chooseImage(page, PageImageExportPlan.Format.PNG) }) {
-                                                    Text("PNG dışa aktar")
+                                                    Text(AppStrings.get(StringKey.EXPORT_PNG, lang))
                                                 }
                                             }
                                         }

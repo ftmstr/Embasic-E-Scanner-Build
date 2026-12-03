@@ -18,5 +18,63 @@
              Link="PageRotationRecipe.cs" />
     <Compile Include="../Embasic.EScanner.Desktop/PageImageOutputPlan.cs"
              Link="PageImageOutputPlan.cs" />
+    <Compile Include="../Embasic.EScanner.Desktop/PageFilterRecipe.cs" Link="PageFilterRecipe.cs" />
+    <Compile Include="../Embasic.EScanner.Desktop/WorkspaceHistoryStack.cs" Link="WorkspaceHistoryStack.cs" />
+    <None Include="../../tests/golden/page-filter-v1.tsv"
+          Link="page-filter-v1.tsv" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../Embasic.EScanner.Desktop/DocumentEdgeDetector.cs" Link="DocumentEdgeDetector.cs" />
+    <None Include="../../tests/golden/document-edge-v1.tsv"
+          Link="document-edge-v1.tsv" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../Embasic.EScanner.Desktop/AppLocalizationAndTheme.cs" Link="AppLocalizationAndTheme.cs" />
+    <None Include="../../tests/golden/localization-v1.tsv"
+          Link="localization-v1.tsv" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../tests/golden/theme-tokens-v1.tsv"
+          Link="theme-tokens-v1.tsv" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../Embasic.EScanner.Desktop/OfflineOcrContract.cs" Link="OfflineOcrContract.cs" />
+    <None Include="../../tests/golden/offline-ocr-v1.tsv"
+          Link="offline-ocr-v1.tsv" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../tests/golden/ocr-text-bands-v1.tsv"
+          Link="ocr-text-bands-v1.tsv" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../Embasic.EScanner.Desktop/SearchablePdfTextLayerContract.cs" Link="SearchablePdfTextLayerContract.cs" />
+    <None Include="../../tests/golden/searchable-pdf-v1.tsv"
+          Link="searchable-pdf-v1.tsv" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../tests/golden/searchable-pdf-budget-v1.tsv"
+          Link="searchable-pdf-budget-v1.tsv" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../Embasic.EScanner.Desktop/ReleaseIsolationAndSigningContract.cs" Link="ReleaseIsolationAndSigningContract.cs" />
+    <None Include="../../tests/golden/release-isolation-signing-v1.tsv"
+          Link="release-isolation-signing-v1.tsv" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../Embasic.EScanner.Desktop/PhysicalDeviceAcceptanceContract.cs" Link="PhysicalDeviceAcceptanceContract.cs" />
+    <None Include="../../tests/golden/physical-device-acceptance-v1.tsv"
+          Link="physical-device-acceptance-v1.tsv" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../Embasic.EScanner.Desktop/StorageAndPdfFaultInjectionContract.cs" Link="StorageAndPdfFaultInjectionContract.cs" />
+    <None Include="../../tests/golden/storage-pdf-fault-injection-v1.tsv"
+          Link="storage-pdf-fault-injection-v1.tsv" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../Embasic.EScanner.Desktop/ImagingQuadAndWorkspaceStressContract.cs" Link="ImagingQuadAndWorkspaceStressContract.cs" />
+    <None Include="../../tests/golden/imaging-quad-workspace-stress-v1.tsv"
+          Link="imaging-quad-workspace-stress-v1.tsv" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../Embasic.EScanner.Desktop/OcrAndSearchablePdfStressContract.cs" Link="OcrAndSearchablePdfStressContract.cs" />
+    <None Include="../../tests/golden/ocr-searchable-pdf-stress-v1.tsv"
+          Link="ocr-searchable-pdf-stress-v1.tsv" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../Embasic.EScanner.Desktop/CrossPlatformCaptureExportParityContract.cs" Link="CrossPlatformCaptureExportParityContract.cs" />
+    <None Include="../../tests/golden/capture-exif-export-parity-v1.tsv"
+          Link="capture-exif-export-parity-v1.tsv" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../Embasic.EScanner.Desktop/ReleaseClosureAndBundleValidatorContract.cs" Link="ReleaseClosureAndBundleValidatorContract.cs" />
+    <None Include="../../tests/golden/release-closure-bundle-v1.tsv"
+          Link="release-closure-bundle-v1.tsv" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../Embasic.EScanner.Desktop/UiLocalizationThemeStressContract.cs" Link="UiLocalizationThemeStressContract.cs" />
+    <None Include="../../tests/golden/ux-localization-theme-stress-v1.tsv"
+          Link="ux-localization-theme-stress-v1.tsv" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../Embasic.EScanner.Desktop/PhysicalDeviceEvidenceGeneratorContract.cs" Link="PhysicalDeviceEvidenceGeneratorContract.cs" />
+    <None Include="../../tests/golden/physical-device-packager-v1.tsv"
+          Link="physical-device-packager-v1.tsv" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../Embasic.EScanner.Desktop/EndToEndPipelineAndGateClosureContract.cs" Link="EndToEndPipelineAndGateClosureContract.cs" />
+    <None Include="../../tests/golden/e2e-pipeline-gate-closure-v1.tsv"
+          Link="e2e-pipeline-gate-closure-v1.tsv" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../Embasic.EScanner.Desktop/LegalCounselHandoffAndSigningPrecheckContract.cs" Link="LegalCounselHandoffAndSigningPrecheckContract.cs" />
+    <None Include="../../tests/golden/legal-handoff-signing-precheck-v1.tsv"
+          Link="legal-handoff-signing-precheck-v1.tsv" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../Embasic.EScanner.Desktop/HardwareEvidenceIngestAndGateClosureContract.cs" Link="HardwareEvidenceIngestAndGateClosureContract.cs" />
+    <None Include="../../tests/golden/hardware-evidence-ingest-v1.tsv"
+          Link="hardware-evidence-ingest-v1.tsv" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
