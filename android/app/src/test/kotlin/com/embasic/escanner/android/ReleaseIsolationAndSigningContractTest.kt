@@ -52,8 +52,8 @@ class ReleaseIsolationAndSigningContractTest {
 
     @Test
     fun detectsForbiddenAdAndTelemetryTokens() {
-        assertTrue(ReleaseIsolationAndSigningContract.hasForbiddenAdOrTelemetryToken("implementation("com.google.android.gms.ads:23.0.0")"))
-        assertTrue(ReleaseIsolationAndSigningContract.hasForbiddenAdOrTelemetryToken("PackageReference Include="Microsoft.Advertising.XAML""))
-        assertFalse(ReleaseIsolationAndSigningContract.hasForbiddenAdOrTelemetryToken("implementation("androidx.compose.ui:ui")"))
+        assertTrue(ReleaseIsolationAndSigningContract.hasForbiddenAdOrTelemetryToken("implementation(\"com.google.android.gms.ads:23.0.0\")"))
+        assertTrue(ReleaseIsolationAndSigningContract.hasForbiddenAdOrTelemetryToken("PackageReference Include=\"Microsoft.Advertising.XAML\""))
+        assertFalse(ReleaseIsolationAndSigningContract.hasForbiddenAdOrTelemetryToken("implementation(\"androidx.compose.ui:ui\")"))
     }
 }

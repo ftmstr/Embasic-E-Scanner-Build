@@ -58,10 +58,7 @@ class StorageAndPdfFaultInjectionContractTest {
         val tempDir = Files.createTempDirectory("saf-fault-sim").toFile()
         try {
             val staged = File(tempDir, "staged-100p.pdf")
-            staged.writeBytes("%PDF-1.4
-%100p-synthetic-payload
-%%EOF
-".toByteArray())
+            staged.writeBytes("%PDF-1.4\n%100p-synthetic-payload\n%%EOF\n".toByteArray())
             val outBuffer = ByteArrayOutputStream()
 
             // Close failure fault injection

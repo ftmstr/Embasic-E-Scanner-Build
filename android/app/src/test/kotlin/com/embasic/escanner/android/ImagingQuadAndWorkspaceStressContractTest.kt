@@ -77,7 +77,7 @@ class ImagingQuadAndWorkspaceStressContractTest {
         val sample = byteArrayOf(
             32, 48, 90, 200.toByte(),
             210.toByte(), 212.toByte(), 215.toByte(), 155.toByte(),
-            120, 125, 130, 255.toByte(),
+            120, 125, 130.toByte(), 255.toByte(),
             245.toByte(), 246.toByte(), 248.toByte(), 88
         )
         for (mode in ImagingQuadAndWorkspaceStressContract.ENHANCEMENT_MODES) {
