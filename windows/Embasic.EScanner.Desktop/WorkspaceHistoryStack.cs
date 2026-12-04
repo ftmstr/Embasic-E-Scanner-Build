@@ -39,6 +39,8 @@ internal sealed class WorkspaceHistoryStack
         _maxDepth = maxDepth;
         var list = initialPages.ToList();
         foreach (var p in list) p.Validate();
+        if (list.Select(p => p.PageId).Distinct(StringComparer.Ordinal).Count() != list.Count)
+            throw new InvalidDataException("Duplicate page ID");
         Current = new WorkspaceSnapshot(list, new HashSet<string>(StringComparer.Ordinal));
     }
 

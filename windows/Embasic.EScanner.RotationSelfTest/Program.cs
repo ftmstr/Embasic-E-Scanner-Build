@@ -214,6 +214,12 @@ foreach (var (w0, h0, buf) in new[] { (0, 1, new byte[4]), (1, 1, new byte[3]), 
           throw new Exception("rejected filter buffer accepted"); }
     catch (InvalidDataException) { /* expected */ }
 }
+try
+{
+    _ = new WorkspaceHistoryStack(new[] { new WorkspacePageState("p1"), new WorkspacePageState("p1") });
+    throw new Exception("duplicate workspace page ID accepted");
+}
+catch (InvalidDataException) { }
 var history = new WorkspaceHistoryStack(new[] {
     new WorkspacePageState("p1"),
     new WorkspacePageState("p2"),

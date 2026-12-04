@@ -113,9 +113,11 @@ public sealed partial class MainWindow : Window
         {
             if (File.Exists(ManifestPath))
             {
-                var lines = await File.ReadAllLinesAsync(ManifestPath);
-                foreach (var entry in lines.Take(MaxPages))
+                var restoredIds = _pages.Select(p => Path.GetFileNameWithoutExtension(p.FileName))
+                    .ToHashSet(StringComparer.OrdinalIgnoreCase);
+                foreach (var entry in File.ReadLines(ManifestPath))
                 {
+                    if (_pages.Count == MaxPages) break;
                     var chunks = entry.Split(':');
                     if (chunks.Length is not (2 or 3 or 4) ||
                         !System.Text.RegularExpressions.Regex.IsMatch(
@@ -126,10 +128,15 @@ public sealed partial class MainWindow : Window
                             out int rotation) ||
                         !PageQuadRecipe.TryParse(chunks.Length == 4 ? chunks[3] : null,
                             out var quad)) continue;
+                    var identity = Path.GetFileNameWithoutExtension(chunks[0]);
+                    if (restoredIds.Contains(identity)) continue;
                     var path = Path.Combine(_privateRoot, chunks[0]);
-                    if (File.Exists(path) && new FileInfo(path).Length <= MaxBytes &&
+                    if (File.Exists(path) && new FileInfo(path).Length is > 0 and <= MaxBytes &&
                         await DigestAsync(path) == chunks[1])
+                    {
                         _pages.Add(new ScanPage(chunks[0], chunks[1], rotation, quad));
+                        restoredIds.Add(identity);
+                    }
                 }
             }
             await RenderPagesAsync();

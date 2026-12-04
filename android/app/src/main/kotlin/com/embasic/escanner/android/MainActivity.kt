@@ -274,10 +274,12 @@ class MainActivity : Activity() {
             val imageRecovery = try { PrivateImageStageCache.recover(cacheDir) }
                 catch (_: Exception) { PrivateImageStageCache.Recovery(0, 0, 1) }
             val restored = mutableListOf<ScanPage>()
+            val restoredIds = mutableSetOf<String>()
             var invalid = 0
             for (entry in preferences.getString("order", "").orEmpty().lines()) {
                 // Empty new workspaces are not corrupt manifest entries.
                 if (entry.isBlank()) continue
+                if (restored.size == MAX_PAGES) break
                 val parts = entry.split(':')
                 val rotation = if (parts.size in 2..4)
                     PageRotationRecipe.parsePersisted(parts.getOrNull(2)) else null
@@ -285,19 +287,23 @@ class MainActivity : Activity() {
                     PageQuadRecipe.parse(parts.getOrNull(3)) else null
                 if (rotation == null || quad == null || !parts[0].matches(Regex("[0-9a-fA-F-]{36}\\.(jpg|png)")) ||
                     !parts[1].matches(Regex("[0-9a-f]{64}"))) { invalid++; continue }
+                val pageId = parts[0].substringBefore('.')
+                val identity = pageId.lowercase(java.util.Locale.ROOT)
+                if (identity in restoredIds) { invalid++; continue }
                 val source = File(assets, parts[0])
                 try {
                     if (source.isFile && source.length() in 1..MAX_BYTES &&
                         digestFile(source) == parts[1]) {
                         restored.add(ScanPage(
-                            parts[0].substringBefore('.'), parts[0].substringAfterLast('.'),
+                            pageId, parts[0].substringAfterLast('.'),
                             parts[1], source, thumbnail(source), rotation, quad
                         ))
+                        restoredIds.add(identity)
                     } else invalid++
                 } catch (_: Exception) { invalid++ }
             }
             runOnUiThread {
-                pages.addAll(restored.take(MAX_PAGES))
+                pages.addAll(restored)
                 busy = false
                 val workspaceStatus = if (invalid > 0)
                     "$invalid bozuk/eksik kaynak reddedildi"

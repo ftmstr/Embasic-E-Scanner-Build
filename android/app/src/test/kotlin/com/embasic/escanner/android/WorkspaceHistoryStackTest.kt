@@ -12,6 +12,11 @@ class WorkspaceHistoryStackTest {
         WorkspacePageState("p3")
     )
 
+    @Test(expected = IllegalArgumentException::class)
+    fun duplicatePageIdentityRejected() {
+        WorkspaceHistoryStack(listOf(WorkspacePageState("p1"), WorkspacePageState("p1")))
+    }
+
     @Test fun dragReorderAndBatchMutationsSupportUndoAndRedo() {
         val stack = WorkspaceHistoryStack(initial())
         assertFalse(stack.canUndo)

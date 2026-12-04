@@ -24,6 +24,7 @@ internal class WorkspaceHistoryStack(
 ) {
     init {
         require(maxDepth > 0) { "maxDepth must be positive" }
+        require(initialPages.map { it.pageId }.toSet().size == initialPages.size) { "Duplicate page ID" }
     }
 
     private val undoStack = ArrayDeque<WorkspaceSnapshot>()
