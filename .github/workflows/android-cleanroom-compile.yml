@@ -78,10 +78,15 @@ jobs:
             echo '::warning::BLOCKED: system image unavailable; native PDF not executed'
             exit 0
           fi
+          if [[ ! -x "$ANDROID_HOME/platform-tools/adb" ]]; then
+            "$sdkmanager_path" 'platform-tools' </dev/null
+          fi
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          command -v adb
           echo no | "$avdmanager_path" create avd --name escanner-tur064 --package "$image"
           "$ANDROID_HOME/emulator/emulator" -avd escanner-tur064 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect "${acceleration[@]}" > "$RUNNER_TEMP/escanner-emulator.log" 2>&1 &
           emulator_pid=$!
-          trap 'kill "$emulator_pid" 2>/dev/null || true' EXIT
+          trap 'rc=$?; if (( rc != 0 )); then tail -80 "$RUNNER_TEMP/escanner-emulator.log"; fi; kill "$emulator_pid" 2>/dev/null || true' EXIT
           timeout 480 adb wait-for-device
           timeout 480 bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 5; done'
           adb install -r android/app/build/outputs/apk/debug/app-debug.apk
