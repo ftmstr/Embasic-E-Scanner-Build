@@ -54,6 +54,40 @@ jobs:
           set -euo pipefail
           "${RUNNER_TEMP}/gradle-8.14.6/bin/gradle" -p android --no-daemon --stacktrace --info :app:assembleDebug :app:lintDebug :app:assembleDebugAndroidTest
           echo '::notice::Foundation compile only; no device smoke, release signing, camera, OCR, Compose or parity accepted.'
+      - name: Run native PDF smoke on Android emulator (file URI transport)
+        if: steps.compile.outcome == 'success'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
+            echo '::warning::BLOCKED: runner KVM unavailable; native PDF not executed'
+            exit 0
+          fi
+          sdkmanager_path="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          avdmanager_path="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
+          image='system-images;android-35;google_apis;x86_64'
+          if [[ ! -f "$ANDROID_HOME/system-images/android-35/google_apis/x86_64/system.img" ]]; then
+            # Never automatically accept SDK Terms. EOF leaves licenses unchanged.
+            if ! "$sdkmanager_path" "$image" </dev/null; then
+              echo '::warning::BLOCKED: system image unavailable; native PDF not executed'
+              exit 0
+            fi
+          fi
+          if [[ ! -f "$ANDROID_HOME/system-images/android-35/google_apis/x86_64/system.img" ]]; then
+            echo '::warning::BLOCKED: system image unavailable; native PDF not executed'
+            exit 0
+          fi
+          echo no | "$avdmanager_path" create avd --name escanner-tur064 --package "$image"
+          "$ANDROID_HOME/emulator/emulator" -avd escanner-tur064 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/escanner-emulator.log" 2>&1 &
+          emulator_pid=$!
+          trap 'kill "$emulator_pid" 2>/dev/null || true' EXIT
+          timeout 240 adb wait-for-device
+          timeout 240 bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 5; done'
+          adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+          adb install -r android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          timeout 240 adb shell am instrument -w com.embasic.escanner.android.test/com.embasic.escanner.android.NativePdfSmokeRunner | tee "$RUNNER_TEMP/native-pdf-smoke.log"
+          grep -Fx 'NATIVE_PDF_SMOKE PASS counts=1,20,100 transport=file-uri' "$RUNNER_TEMP/native-pdf-smoke.log"
+          echo 'NOT VERIFIED: system SAF picker, DocumentsProvider, physical device and release acceptance'
       # Diagnostic only: compare both success and failure without changing resolution.
       # Keep the original compile outcome; never retry, install, or trust probe bytes.
       - name: Record bounded public plugin repository diagnostics (NOT a build gate)
