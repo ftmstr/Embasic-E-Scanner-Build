@@ -80,6 +80,45 @@ class MainActivity : Activity() {
     )
 
     private val pages = mutableStateListOf<ScanPage>()
+    private var history = WorkspaceHistoryStack(emptyList())
+    private var canUndo by mutableStateOf(false)
+    private var canRedo by mutableStateOf(false)
+
+    private fun editStates() = pages.map {
+        WorkspacePageState(it.id, it.rotationDegrees, it.quad)
+    }
+
+    private fun refreshHistoryButtons() {
+        canUndo = history.canUndo
+        canRedo = history.canRedo
+    }
+
+    private fun resetHistory() {
+        history = WorkspaceHistoryStack(editStates())
+        refreshHistoryButtons()
+    }
+
+    private fun recordHistory() {
+        history.recordEdits(editStates())
+        refreshHistoryButtons()
+    }
+
+    private fun applyHistory(undo: Boolean) {
+        if (busy || !(if (undo) history.undo() else history.redo())) return
+        val originals = pages.associateBy { it.id }
+        val restored = history.current.pages.map { state ->
+            originals.getValue(state.pageId).copy(rotationDegrees = state.rotationDegrees, quad = state.quad)
+        }
+        pages.clear()
+        pages.addAll(restored)
+        persistOrder()
+        refreshHistoryButtons()
+        status = if (uiPrefs.language == AppLanguage.TR) {
+            if (undo) "Düzenleme geri alındı" else "Düzenleme yinelendi"
+        } else {
+            if (undo) "Edit undone" else "Edit redone"
+        }
+    }
     private val io = Executors.newSingleThreadExecutor()
     private var editingPageId by mutableStateOf<String?>(null)
     // Picker response is accepted only for the originally selected page ID.
@@ -168,6 +207,14 @@ class MainActivity : Activity() {
                             OutlinedButton(onClick = { choosePdf() },
                                 enabled = !busy && pages.isNotEmpty()) {
                                 Text(AppStrings.get(StringKey.SAVE_PDF, lang))
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { applyHistory(true) }, enabled = !busy && canUndo) {
+                                Text(if (lang == AppLanguage.TR) "Geri al" else "Undo")
+                            }
+                            OutlinedButton(onClick = { applyHistory(false) }, enabled = !busy && canRedo) {
+                                Text(if (lang == AppLanguage.TR) "Yinele" else "Redo")
                             }
                         }
                         Text(status, style = MaterialTheme.typography.bodySmall)
@@ -304,6 +351,7 @@ class MainActivity : Activity() {
             }
             runOnUiThread {
                 pages.addAll(restored)
+                resetHistory()
                 busy = false
                 val workspaceStatus = if (invalid > 0)
                     "$invalid bozuk/eksik kaynak reddedildi"
@@ -404,6 +452,7 @@ class MainActivity : Activity() {
                     }
                     runOnUiThread {
                         pages.addAll(imported)
+                        if (imported.isNotEmpty()) resetHistory()
                         persistOrder()
                         busy = false
                         status = "${imported.size} sayfa eklendi, $refused reddedildi"
@@ -731,6 +780,7 @@ class MainActivity : Activity() {
         if (index < 0) return
         pages[index] = pages[index].copy(quad = quad)
         persistOrder()
+        recordHistory()
         status = if (quad.isFullFrame) "Sayfa ${index + 1}: kırpma sıfırlandı"
                  else "Sayfa ${index + 1}: 4 köşe kaydedildi; orijinal korunuyor"
     }
@@ -816,8 +866,10 @@ class MainActivity : Activity() {
     }
 
     private fun movePage(from: Int, to: Int) {
+        if (busy || from !in pages.indices || to !in pages.indices || from == to) return
         pages.add(to, pages.removeAt(from))
         persistOrder()
+        recordHistory()
         status = "Sayfa sırası güncellendi"
     }
 
@@ -827,6 +879,7 @@ class MainActivity : Activity() {
         pages[index] = current.copy(
             rotationDegrees = PageRotationRecipe.clockwise(current.rotationDegrees))
         persistOrder()
+        recordHistory()
         status = "Sayfa ${index + 1}: ${pages[index].rotationDegrees}° saat yönünde"
     }
 
@@ -834,11 +887,14 @@ class MainActivity : Activity() {
         if (busy || index !in pages.indices) return
         pages[index] = pages[index].copy(rotationDegrees = PageRotationRecipe.reset())
         persistOrder()
+        recordHistory()
         status = "Sayfa ${index + 1}: orijinal yön"
     }
 
     private fun removePage(index: Int) {
+        if (busy || index !in pages.indices) return
         val removed = pages.removeAt(index)
+        resetHistory()
         removed.file.delete()
         persistOrder()
         status = "Sayfa silindi"

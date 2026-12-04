@@ -29,6 +29,8 @@
         <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="12" Margin="0,16,0,16">
             <Button x:Name="AddImagesButton" Content="Görseller ekle" Click="AddImages_Click"/>
             <Button x:Name="SavePdfButton" Content="PDF kaydet" Click="SavePdf_Click" IsEnabled="False"/>
+            <Button x:Name="UndoButton" Content="Geri al" Click="Undo_Click" IsEnabled="False"/>
+            <Button x:Name="RedoButton" Content="Yinele" Click="Redo_Click" IsEnabled="False"/>
             <TextBlock x:Name="PageCount" VerticalAlignment="Center" Text="0 sayfa"/>
         </StackPanel>
         <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">

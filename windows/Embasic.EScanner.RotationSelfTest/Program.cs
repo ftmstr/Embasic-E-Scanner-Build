@@ -220,6 +220,23 @@ try
     throw new Exception("duplicate workspace page ID accepted");
 }
 catch (InvalidDataException) { }
+var uiOriginal = new[] { new WorkspacePageState("u1"), new WorkspacePageState("u2") };
+var uiEdited = new[] { uiOriginal[1], uiOriginal[0] with { RotationDegrees = 90, Quad = PageQuadRecipe.Inset } };
+var uiHistory = new WorkspaceHistoryStack(uiOriginal, 2);
+uiHistory.RecordEdits(uiEdited);
+Require(uiHistory.Current.Pages.SequenceEqual(uiEdited), "UI edit records order/rotation/crop");
+Require(uiHistory.Undo() && uiHistory.Current.Pages.SequenceEqual(uiOriginal), "UI undo returns exact prior order");
+uiHistory.RecordEdits(uiOriginal);
+Require(uiHistory.CanRedo && uiHistory.Redo(), "no-op retains redo");
+Require(uiHistory.Current.Pages.SequenceEqual(uiEdited), "UI redo restores edit");
+try
+{
+    uiHistory.RecordEdits(uiEdited.Take(1));
+    throw new Exception("membership change accepted in UI edit history");
+}
+catch (InvalidDataException) { }
+Require(uiHistory.Current.Pages.SequenceEqual(uiEdited), "rejected UI edit leaves history unchanged");
+Console.WriteLine("PASS: workspace UI edit history contract (order, rotation, crop, no-op, membership boundary)");
 var history = new WorkspaceHistoryStack(new[] {
     new WorkspacePageState("p1"),
     new WorkspacePageState("p2"),

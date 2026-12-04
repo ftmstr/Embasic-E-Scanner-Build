@@ -49,6 +49,15 @@ internal class WorkspaceHistoryStack(
         current = WorkspaceSnapshot(nextPages, nextSelected.intersect(validIds))
     }
 
+    // UI edits keep the same immutable original assets. Membership changes reset history.
+    fun recordEdits(nextPages: List<WorkspacePageState>) {
+        require(nextPages.size == current.pages.size &&
+            nextPages.map { it.pageId }.toSet() == current.pages.map { it.pageId }.toSet()) {
+            "Edit history cannot change page membership"
+        }
+        commit(nextPages.toList())
+    }
+
     fun toggleSelection(pageId: String) {
         if (current.pages.none { it.pageId == pageId }) return
         val next = current.selectedPageIds.toMutableSet()

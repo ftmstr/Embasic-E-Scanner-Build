@@ -44,6 +44,26 @@ class WorkspaceHistoryStackTest {
         assertEquals(listOf("p2", "p3", "p1"), stack.current.pages.map { it.pageId })
     }
 
+    @Test fun uiEditsPreserveMembershipAndRetainRedoForNoOp() {
+        val original = initial()
+        val edited = listOf(original[2], original[0].copy(rotationDegrees = 90, quad = PageQuadRecipe.INSET), original[1])
+        val stack = WorkspaceHistoryStack(original, maxDepth = 2)
+        stack.recordEdits(edited)
+        assertEquals(edited, stack.current.pages)
+        assertTrue(stack.undo())
+        assertEquals(original, stack.current.pages)
+        stack.recordEdits(original)
+        assertTrue(stack.canRedo)
+        assertTrue(stack.redo())
+        assertEquals(edited, stack.current.pages)
+        try {
+            stack.recordEdits(edited.dropLast(1))
+            throw AssertionError("membership change accepted")
+        } catch (_: IllegalArgumentException) { }
+        assertEquals(edited, stack.current.pages)
+        assertEquals(1, stack.undoDepth)
+    }
+
     @Test fun multiDeleteCleansSelectionAndRedoClearsOnNewMutation() {
         val stack = WorkspaceHistoryStack(initial())
         stack.toggleSelection("p2")

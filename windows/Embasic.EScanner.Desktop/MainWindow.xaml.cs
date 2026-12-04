@@ -19,10 +19,90 @@ public sealed partial class MainWindow : Window
     private sealed record ScanPage(string FileName, string Sha256,
         int RotationDegrees = 0, PageQuadRecipe? Quad = null);
     private readonly List<ScanPage> _pages = [];
+    private WorkspaceHistoryStack _history = new(Array.Empty<WorkspacePageState>());
+
+    private IEnumerable<WorkspacePageState> EditStates() => _pages.Select(p =>
+        new WorkspacePageState(p.FileName, p.RotationDegrees, p.Quad ?? PageQuadRecipe.Full));
+
+    private void RefreshHistoryButtons()
+    {
+        UndoButton.IsEnabled = !_busy && _history.CanUndo;
+        RedoButton.IsEnabled = !_busy && _history.CanRedo;
+    }
+
+    private void ResetHistory()
+    {
+        _history = new WorkspaceHistoryStack(EditStates());
+        RefreshHistoryButtons();
+    }
+
+    private void RecordHistory()
+    {
+        _history.RecordEdits(EditStates());
+        RefreshHistoryButtons();
+    }
+
+    private async Task CommitWorkspaceEditAsync(Action edit, string message)
+    {
+        SetBusy(true);
+        var previous = _pages.ToArray();
+        try
+        {
+            edit();
+            try { SaveOrder(); }
+            catch
+            {
+                _pages.Clear();
+                _pages.AddRange(previous);
+                throw;
+            }
+            RecordHistory();
+            await RenderPagesAsync();
+            StatusText.Text = message;
+        }
+        catch (Exception ex) { StatusText.Text = "Workspace: " + ex.GetType().Name; }
+        finally { SetBusy(false); }
+    }
+
+    private async void Undo_Click(object sender, RoutedEventArgs e) => await ApplyHistoryAsync(true);
+    private async void Redo_Click(object sender, RoutedEventArgs e) => await ApplyHistoryAsync(false);
+
+    private async Task ApplyHistoryAsync(bool undo)
+    {
+        if (_busy || !(undo ? _history.Undo() : _history.Redo())) return;
+        SetBusy(true);
+        var previous = _pages.ToArray();
+        try
+        {
+            var originals = previous.ToDictionary(p => p.FileName, StringComparer.Ordinal);
+            var restored = _history.Current.Pages.Select(state => originals[state.PageId] with
+            {
+                RotationDegrees = state.RotationDegrees,
+                Quad = state.EffectiveQuad
+            }).ToList();
+            _pages.Clear();
+            _pages.AddRange(restored);
+            try { SaveOrder(); }
+            catch
+            {
+                _pages.Clear();
+                _pages.AddRange(previous);
+                if (undo) _history.Redo(); else _history.Undo();
+                throw;
+            }
+            await RenderPagesAsync();
+            StatusText.Text = _uiPrefs.Language == AppLanguage.Tr
+                ? (undo ? "Düzenleme geri alındı." : "Düzenleme yinelendi.")
+                : (undo ? "Edit undone." : "Edit redone.");
+        }
+        catch (Exception ex) { StatusText.Text = "Workspace: " + ex.GetType().Name; }
+        finally { SetBusy(false); }
+    }
     private readonly string _privateRoot = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "Embasic", "E-Scanner", "originals");
     private bool _busy;
+    private bool _workspaceRestored;
     private UiPreferencesState _uiPrefs = new();
     private const long MaxBytes = 64L * 1024L * 1024L;
     private const int MaxPages = 100;
@@ -83,6 +163,8 @@ public sealed partial class MainWindow : Window
         SubtitleText.Text = AppStrings.Get(StringKey.WorkspaceSubtitle, lang);
         AddImagesButton.Content = AppStrings.Get(StringKey.AddImages, lang);
         SavePdfButton.Content = AppStrings.Get(StringKey.SavePdf, lang);
+        UndoButton.Content = lang == AppLanguage.Tr ? "Geri al" : "Undo";
+        RedoButton.Content = lang == AppLanguage.Tr ? "Yinele" : "Redo";
         LanguageToggleButton.Content = $"{AppStrings.Get(StringKey.LanguageLabel, lang)}: {lang.Code().ToUpperInvariant()}";
         ThemeToggleButton.Content = AppStrings.Format(
             StringKey.ThemeModeCycle, lang, AppStrings.ThemeDisplayName(_uiPrefs.Theme, lang));
@@ -91,6 +173,7 @@ public sealed partial class MainWindow : Window
 
     private async void LanguageToggle_Click(object sender, RoutedEventArgs e)
     {
+        if (_busy) return;
         _uiPrefs = _uiPrefs with { Language = _uiPrefs.Language.Toggle() };
         SaveUiPreferences();
         ApplyLocalizationAndTheme();
@@ -99,6 +182,7 @@ public sealed partial class MainWindow : Window
 
     private async void ThemeToggle_Click(object sender, RoutedEventArgs e)
     {
+        if (_busy) return;
         _uiPrefs = _uiPrefs with { Theme = _uiPrefs.Theme.Next() };
         SaveUiPreferences();
         ApplyLocalizationAndTheme();
@@ -107,7 +191,7 @@ public sealed partial class MainWindow : Window
 
     private async Task RestoreAsync()
     {
-        if (_busy) return;
+        if (_busy || _workspaceRestored) return;
         SetBusy(true, "Yerel sayfalar doğrulanıyor…");
         try
         {
@@ -139,6 +223,8 @@ public sealed partial class MainWindow : Window
                     }
                 }
             }
+            ResetHistory();
+            _workspaceRestored = true;
             await RenderPagesAsync();
             StatusText.Text = $"{_pages.Count} sayfa hazır (yerel çalışma alanı).";
         }
@@ -171,6 +257,7 @@ public sealed partial class MainWindow : Window
                 }
                 catch (Exception) { refused++; }
             }
+            if (imported > 0) ResetHistory();
             SaveOrder();
             await RenderPagesAsync();
             StatusText.Text = $"{imported} görsel eklendi, {refused} reddedildi.";
@@ -500,41 +587,38 @@ public sealed partial class MainWindow : Window
         }
         int current = _pages.FindIndex(p => p.FileName == page.FileName);
         if (current < 0 || _busy) return;
-        _pages[current] = _pages[current] with { Quad = draft };
-        SaveOrder();
-        await RenderPagesAsync();
-        StatusText.Text = draft.IsFullFrame
-            ? "Dört-köşe kırpma sıfırlandı."
-            : "Dört köşe kaydedildi; orijinal değişmedi, PDF'de uygulanır.";
+        await CommitWorkspaceEditAsync(
+            () => _pages[current] = _pages[current] with { Quad = draft },
+            draft.IsFullFrame ? "Dört-köşe kırpma sıfırlandı."
+                : "Dört köşe kaydedildi; orijinal değişmedi, PDF'de uygulanır.");
     }
 
     private async Task MovePageAsync(int from, int to)
     {
-        if (_busy || from < 0 || from >= _pages.Count || to < 0 || to >= _pages.Count) return;
-        var page = _pages[from]; _pages.RemoveAt(from); _pages.Insert(to, page);
-        SaveOrder();
-        await RenderPagesAsync();
-        StatusText.Text = "Sayfa sırası güncellendi.";
+        if (_busy || from < 0 || from >= _pages.Count || to < 0 || to >= _pages.Count || from == to) return;
+        await CommitWorkspaceEditAsync(() =>
+        {
+            var page = _pages[from];
+            _pages.RemoveAt(from);
+            _pages.Insert(to, page);
+        }, "Sayfa sırası güncellendi.");
     }
 
     private async Task RotatePageAsync(int index)
     {
         if (_busy || index < 0 || index >= _pages.Count) return;
-        _pages[index] = _pages[index] with {
-            RotationDegrees = PageRotationRecipe.Clockwise(_pages[index].RotationDegrees)
-        };
-        SaveOrder();
-        await RenderPagesAsync();
-        StatusText.Text = $"Sayfa {index + 1}: {_pages[index].RotationDegrees}° döndürüldü.";
+        var rotation = PageRotationRecipe.Clockwise(_pages[index].RotationDegrees);
+        await CommitWorkspaceEditAsync(
+            () => _pages[index] = _pages[index] with { RotationDegrees = rotation },
+            $"Sayfa {index + 1}: {rotation}° döndürüldü.");
     }
 
     private async Task ResetPageRotationAsync(int index)
     {
         if (_busy || index < 0 || index >= _pages.Count) return;
-        _pages[index] = _pages[index] with { RotationDegrees = 0 };
-        SaveOrder();
-        await RenderPagesAsync();
-        StatusText.Text = $"Sayfa {index + 1}: orijinal yönde.";
+        await CommitWorkspaceEditAsync(
+            () => _pages[index] = _pages[index] with { RotationDegrees = 0 },
+            $"Sayfa {index + 1}: orijinal yönde.");
     }
 
     private async Task RemovePageAsync(int index)
@@ -542,6 +626,7 @@ public sealed partial class MainWindow : Window
         if (_busy || index < 0 || index >= _pages.Count) return;
         var page = _pages[index];
         _pages.RemoveAt(index);
+        ResetHistory();
         SaveOrder();
         File.Delete(Path.Combine(_privateRoot, page.FileName));
         await RenderPagesAsync();
@@ -565,6 +650,7 @@ public sealed partial class MainWindow : Window
     private void SetBusy(bool value, string? message = null)
     {
         _busy = value;
+        RefreshHistoryButtons();
         SavePdfButton.IsEnabled = !value && _pages.Count > 0;
         if (message is not null) StatusText.Text = message;
     }

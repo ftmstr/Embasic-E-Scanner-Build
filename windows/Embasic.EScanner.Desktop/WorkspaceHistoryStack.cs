@@ -56,6 +56,16 @@ internal sealed class WorkspaceHistoryStack
         Current = new WorkspaceSnapshot(nextPages, filtered);
     }
 
+    internal void RecordEdits(IEnumerable<WorkspacePageState> nextPages)
+    {
+        var list = nextPages.ToList();
+        foreach (var page in list) page.Validate();
+        var ids = list.Select(p => p.PageId).ToHashSet(StringComparer.Ordinal);
+        if (list.Count != Current.Pages.Count || !ids.SetEquals(Current.Pages.Select(p => p.PageId)))
+            throw new InvalidDataException("Edit history cannot change page membership");
+        Commit(list);
+    }
+
     internal void ToggleSelection(string pageId)
     {
         if (Current.Pages.All(p => p.PageId != pageId)) return;
