@@ -14,6 +14,7 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0-workspace-preview"
+        testInstrumentationRunner = "com.embasic.escanner.android.NativePdfSmokeRunner"
     }
 
     // Bind the SAME synthetic golden fixture to Android JUnit and Windows .NET tests.

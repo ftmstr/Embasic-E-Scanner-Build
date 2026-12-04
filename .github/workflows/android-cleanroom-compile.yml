@@ -52,7 +52,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          "${RUNNER_TEMP}/gradle-8.14.6/bin/gradle" -p android --no-daemon --stacktrace --info :app:assembleDebug :app:lintDebug
+          "${RUNNER_TEMP}/gradle-8.14.6/bin/gradle" -p android --no-daemon --stacktrace --info :app:assembleDebug :app:lintDebug :app:assembleDebugAndroidTest
           echo '::notice::Foundation compile only; no device smoke, release signing, camera, OCR, Compose or parity accepted.'
       # Diagnostic only: compare both success and failure without changing resolution.
       # Keep the original compile outcome; never retry, install, or trust probe bytes.
