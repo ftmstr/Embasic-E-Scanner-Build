@@ -83,11 +83,16 @@ jobs:
           fi
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           command -v adb
-          echo no | "$avdmanager_path" create avd --name escanner-tur064 --package "$image"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/escanner-avd"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/escanner-android-user"
+          mkdir -p "$ANDROID_AVD_HOME" "$ANDROID_USER_HOME"
+          echo no | "$avdmanager_path" create avd --name escanner-tur064 --package "$image" --path "$ANDROID_AVD_HOME/escanner-tur064.avd"
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx escanner-tur064
           "$ANDROID_HOME/emulator/emulator" -avd escanner-tur064 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect "${acceleration[@]}" > "$RUNNER_TEMP/escanner-emulator.log" 2>&1 &
           emulator_pid=$!
           trap 'rc=$?; if (( rc != 0 )); then tail -80 "$RUNNER_TEMP/escanner-emulator.log"; fi; kill "$emulator_pid" 2>/dev/null || true' EXIT
-          timeout 480 adb wait-for-device
+          export emulator_pid
+          timeout 480 bash -c 'until adb get-state 2>/dev/null | grep -Fxq device; do kill -0 "$emulator_pid" || exit 1; sleep 5; done'
           timeout 480 bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 5; done'
           adb install -r android/app/build/outputs/apk/debug/app-debug.apk
           adb install -r android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
