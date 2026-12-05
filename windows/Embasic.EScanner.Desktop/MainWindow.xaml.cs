@@ -37,8 +37,8 @@ public sealed partial class MainWindow : Window
                 var path = Path.Combine(_privateRoot, key);
                 if (File.Exists(path))
                 {
-                    if ((File.GetAttributes(_privateRoot) & FileAttributes.ReparsePoint) != 0 ||
-                        (File.GetAttributes(path) & (FileAttributes.ReparsePoint | FileAttributes.Directory)) != 0 ||
+                    if ((File.GetAttributes(_privateRoot) & System.IO.FileAttributes.ReparsePoint) != 0 ||
+                        (File.GetAttributes(path) & (System.IO.FileAttributes.ReparsePoint | System.IO.FileAttributes.Directory)) != 0 ||
                         new FileInfo(path).Length is <= 0 or > MaxBytes) continue;
                     using var source = File.OpenRead(path);
                     var hash = Convert.ToHexStringLower(await SHA256.HashDataAsync(source));
