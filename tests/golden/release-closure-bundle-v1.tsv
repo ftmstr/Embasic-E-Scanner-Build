@@ -1,0 +1,18 @@
+# Clean-room golden traces for REL-01 / REL-02 / REL-03: 85 NOTICE / 42 POM legal triage, hardware evidence bundle validator, dual CycloneDX+SPDX parity & signed package precheck
+# case_id	domain	platform	notice_count	pom_count	redist_separate	hash_pins_and_counsel	probe_count	device_fingerprint	manifest_token	cert_ok	expected_admitted	expected_verdict
+RCB-01	LEGAL_CLUSTER_TRIAGE	CROSS_PLATFORM	85	42	true	false	0	none	allowBackup=false	false	false	OPEN_HOSTED_SHA_OR_COUNSEL_PENDING
+RCB-02	LEGAL_CLUSTER_TRIAGE	CROSS_PLATFORM	85	42	true	true	0	none	allowBackup=false	true	true	ACCEPTED_LEGAL_CLOSURE_COMPLETE
+RCB-03	LEGAL_CLUSTER_TRIAGE	CROSS_PLATFORM	85	41	true	true	0	none	allowBackup=false	true	false	REJECTED_INCOMPLETE_NOTICE_OR_POM
+RCB-04	LEGAL_CLUSTER_TRIAGE	WINDOWS	85	42	false	true	0	none	allowBackup=false	true	false	REJECTED_BUILDTOOLS_REDIST_VIOLATION
+RCB-05	DEVICE_EVIDENCE_BUNDLE	ANDROID	85	42	true	false	10	pixel-9-pro-arm64	allowBackup=false	true	true	ACCEPTED_HARDWARE_EVIDENCE_BUNDLE
+RCB-06	DEVICE_EVIDENCE_BUNDLE	ANDROID	85	42	true	false	10	sdk_gphone64_x86_64-ranchu	allowBackup=false	true	false	REJECTED_EMULATOR_OR_SPOOF_DETECTED
+RCB-07	DEVICE_EVIDENCE_BUNDLE	WINDOWS	85	42	true	false	10	win11-surface-arm64-tpm2	allowBackup=false	true	true	ACCEPTED_HARDWARE_EVIDENCE_BUNDLE
+RCB-08	DEVICE_EVIDENCE_BUNDLE	ANDROID	85	42	true	false	9	pixel-8-arm64-rollback	allowBackup=false	false	false	REJECTED_TAMPERED_OR_INCOMPLETE_BUNDLE
+RCB-09	SBOM_MANIFEST_ISOLATION	ANDROID	85	42	true	false	0	none	allowBackup=false	true	true	ACCEPTED_SBOM_AND_OFFLINE_ISOLATION
+RCB-10	SBOM_MANIFEST_ISOLATION	ANDROID	85	42	true	false	0	none	android.permission.INTERNET	true	false	REJECTED_OFFLINE_MANIFEST_PRIVACY_LEAK
+RCB-11	SBOM_MANIFEST_ISOLATION	ANDROID	85	42	true	false	0	none	allowBackup=true;debuggable=true	true	false	REJECTED_UNHARDENED_RELEASE_MANIFEST
+RCB-12	SBOM_MANIFEST_ISOLATION	CROSS_PLATFORM	84	42	true	false	0	none	sbom_spdx_mismatch	true	false	REJECTED_SBOM_PARITY_MISMATCH
+RCB-13	SIGNED_RELEASE_PRECHECK	ANDROID	85	42	true	false	10	pixel-9-pro-arm64	allowBackup=false;v2v3	true	true	ACCEPTED_SIGNED_PACKAGE_PRECHECK
+RCB-14	SIGNED_RELEASE_PRECHECK	WINDOWS	85	42	true	false	10	win11-surface-arm64-tpm2	authenticode_oid_ok	true	true	ACCEPTED_SIGNED_PACKAGE_PRECHECK
+RCB-15	SIGNED_RELEASE_PRECHECK	ANDROID	85	42	true	false	10	pixel-9-pro-arm64	CN=Android_Debug_Expired	false	false	REJECTED_TEST_OR_EXPIRED_SIGNING_CERT
+RCB-16	SIGNED_RELEASE_PRECHECK	WINDOWS	85	42	true	false	10	win11-surface-arm64-tpm2	Capability_internetClient	false	false	REJECTED_OFFLINE_MANIFEST_PRIVACY_LEAK

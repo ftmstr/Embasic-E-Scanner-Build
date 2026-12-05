@@ -1,0 +1,167 @@
+package com.embasic.escanner.android
+
+internal data class WorkspacePageState(
+    val pageId: String,
+    val rotationDegrees: Int = 0,
+    val quad: PageQuadRecipe = PageQuadRecipe.FULL,
+    val filter: PageFilterRecipe.Mode = PageFilterRecipe.Mode.ORIGINAL
+) {
+    init {
+        require(pageId.isNotBlank()) { "pageId must not be blank" }
+        require(PageRotationRecipe.isValid(rotationDegrees)) { "invalid rotation" }
+        require(quad.isValid()) { "invalid quad" }
+    }
+}
+
+internal data class WorkspaceSnapshot(
+    val pages: List<WorkspacePageState>,
+    val selectedPageIds: Set<String> = emptySet()
+)
+
+internal class WorkspaceHistoryStack(
+    initialPages: List<WorkspacePageState>,
+    private val maxDepth: Int = 50
+) {
+    init {
+        require(maxDepth > 0) { "maxDepth must be positive" }
+        require(initialPages.map { it.pageId }.toSet().size == initialPages.size) { "Duplicate page ID" }
+    }
+
+    private val undoStack = ArrayDeque<WorkspaceSnapshot>()
+    private val redoStack = ArrayDeque<WorkspaceSnapshot>()
+
+    var current: WorkspaceSnapshot = WorkspaceSnapshot(initialPages.toList(), emptySet())
+        private set
+
+    val canUndo: Boolean get() = undoStack.isNotEmpty()
+    val canRedo: Boolean get() = redoStack.isNotEmpty()
+    val undoDepth: Int get() = undoStack.size
+    val redoDepth: Int get() = redoStack.size
+
+    private fun commit(nextPages: List<WorkspacePageState>, nextSelected: Set<String> = current.selectedPageIds) {
+        if (nextPages == current.pages) return
+        undoStack.addLast(current)
+        while (undoStack.size > maxDepth) {
+            undoStack.removeFirst()
+        }
+        redoStack.clear()
+        val validIds = nextPages.map { it.pageId }.toSet()
+        current = WorkspaceSnapshot(nextPages, nextSelected.intersect(validIds))
+    }
+
+    // UI edits keep the same immutable original assets. Membership changes reset history.
+    fun recordEdits(nextPages: List<WorkspacePageState>) {
+        require(nextPages.size == current.pages.size &&
+            nextPages.map { it.pageId }.toSet() == current.pages.map { it.pageId }.toSet()) {
+            "Edit history cannot change page membership"
+        }
+        commit(nextPages.toList())
+    }
+
+    fun removePage(pageId: String) {
+        commit(current.pages.filterNot { it.pageId == pageId })
+    }
+
+    fun retainedPageIds(): Set<String> =
+        (sequenceOf(current) + undoStack.asSequence() + redoStack.asSequence())
+            .flatMap { it.pages.asSequence() }.map { it.pageId }.toSet()
+
+    fun toggleSelection(pageId: String) {
+        if (current.pages.none { it.pageId == pageId }) return
+        val next = current.selectedPageIds.toMutableSet()
+        if (!next.add(pageId)) next.remove(pageId)
+        current = current.copy(selectedPageIds = next)
+    }
+
+    fun selectRange(fromIndex: Int, toIndex: Int) {
+        if (current.pages.isEmpty()) return
+        require(fromIndex in current.pages.indices && toIndex in current.pages.indices) {
+            "Selection index out of range"
+        }
+        val lo = minOf(fromIndex, toIndex)
+        val hi = maxOf(fromIndex, toIndex)
+        val rangeIds = current.pages.subList(lo, hi + 1).map { it.pageId }.toSet()
+        current = current.copy(selectedPageIds = current.selectedPageIds + rangeIds)
+    }
+
+    fun clearSelection() {
+        current = current.copy(selectedPageIds = emptySet())
+    }
+
+    fun dragMove(fromIndex: Int, toIndex: Int) {
+        require(fromIndex in current.pages.indices && toIndex in current.pages.indices) {
+            "Drag reorder index out of range"
+        }
+        if (fromIndex == toIndex) return
+        val mutable = current.pages.toMutableList()
+        val moved = mutable.removeAt(fromIndex)
+        mutable.add(toIndex, moved)
+        commit(mutable)
+    }
+
+    fun rotateSelectedClockwise() {
+        if (current.selectedPageIds.isEmpty()) return
+        val next = current.pages.map { page ->
+            if (page.pageId in current.selectedPageIds) {
+                page.copy(rotationDegrees = PageRotationRecipe.clockwise(page.rotationDegrees))
+            } else page
+        }
+        commit(next)
+    }
+
+    fun setFilterSelected(mode: PageFilterRecipe.Mode) {
+        if (current.selectedPageIds.isEmpty()) return
+        val next = current.pages.map { page ->
+            if (page.pageId in current.selectedPageIds) {
+                page.copy(filter = mode)
+            } else page
+        }
+        commit(next)
+    }
+
+    fun deleteSelected() {
+        if (current.selectedPageIds.isEmpty()) return
+        val next = current.pages.filterNot { it.pageId in current.selectedPageIds }
+        commit(next, emptySet())
+    }
+
+    fun undo(): Boolean {
+        if (undoStack.isEmpty()) return false
+        redoStack.addLast(current)
+        current = undoStack.removeLast()
+        return true
+    }
+
+    fun redo(): Boolean {
+        if (redoStack.isEmpty()) return false
+        undoStack.addLast(current)
+        current = redoStack.removeLast()
+        return true
+    }
+}
+
+
+// Durable retirement records are explicit evidence, not an orphan-directory scan.
+internal object RetiredAssetJournal {
+    private val namePattern = Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\\.(jpg|png)")
+    private val hashPattern = Regex("[0-9a-f]{64}")
+    const val PREFIX = "#retired:"
+
+    fun parse(row: String): Pair<String, String>? {
+        if (!row.startsWith(PREFIX)) return null
+        val fields = row.removePrefix(PREFIX).split(':')
+        if (fields.size != 2 || !namePattern.matches(fields[0]) || !hashPattern.matches(fields[1])) return null
+        return fields[0] to fields[1]
+    }
+
+    fun encode(name: String, sha: String): String {
+        val row = "$PREFIX$name:$sha"
+        require(parse(row) != null)
+        return row
+    }
+
+    fun canClean(name: String, sha: String, activeNames: Set<String>, actualSha: String?): Boolean =
+        parse("$PREFIX$name:$sha") != null &&
+            activeNames.none { it.substringBefore('.').equals(name.substringBefore('.'), ignoreCase = true) } &&
+            actualSha == sha
+}
