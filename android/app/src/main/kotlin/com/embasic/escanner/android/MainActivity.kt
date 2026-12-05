@@ -83,6 +83,8 @@ class MainActivity : Activity() {
     private var history = WorkspaceHistoryStack(emptyList())
     // Only session-owned removed pages are retained, never arbitrary private files.
     private val retiredPages = mutableMapOf<String, ScanPage>()
+    // Recovered records are retained until exclusive recovery ownership is available.
+    private val recoveredRetirements = mutableMapOf<String, String>()
 
     private fun pruneRetiredPages() {
         val retained = history.retainedPageIds() + pages.map { it.id }
@@ -91,10 +93,32 @@ class MainActivity : Activity() {
         if (expired.isEmpty()) return
         // A durable manifest must exclude the expired assets before deletion.
         if (!persistOrder(durable = true)) return
-        for ((id, page) in expired) {
-            if (!page.file.exists() || page.file.delete()) retiredPages.remove(id)
+        val active = pages.map { it.file.name }.toSet()
+        val pending = expired.filterKeys { cleanupInFlight.add(it) }
+        if (pending.isEmpty()) return
+        io.execute {
+            val removed = mutableSetOf<String>()
+            for ((id, page) in pending) {
+                val path = page.file.toPath()
+                try {
+                    val noLinks = java.nio.file.LinkOption.NOFOLLOW_LINKS
+                    if (!Files.exists(path, noLinks) ||
+                        (Files.isDirectory(assets.toPath(), noLinks) &&
+                         Files.isRegularFile(path, noLinks) &&
+                         page.file.length() in 1..MAX_BYTES &&
+                         RetiredAssetJournal.canClean(page.file.name, page.sha256, active, digestFile(page.file)) &&
+                         page.file.delete())) removed.add(id)
+                } catch (_: Exception) { /* keep record and retry */ }
+            }
+            runOnUiThread {
+                cleanupInFlight.removeAll(pending.keys)
+                removed.forEach { retiredPages.remove(it) }
+                // A later manifest save drops completed rows. A crash leaves harmless
+                // records for absent files, never an unjournaled live file deletion.
+            }
         }
     }
+    private val cleanupInFlight = mutableSetOf<String>()
     private var canUndo by mutableStateOf(false)
     private var canRedo by mutableStateOf(false)
 
@@ -342,7 +366,10 @@ class MainActivity : Activity() {
             val restored = mutableListOf<ScanPage>()
             val restoredIds = mutableSetOf<String>()
             var invalid = 0
-            for (entry in preferences.getString("order", "").orEmpty().lines()) {
+            val savedOrder = preferences.getString("order", "").orEmpty()
+            val recoveryRecords = savedOrder.lineSequence().mapNotNull(RetiredAssetJournal::parse).toList()
+            for (entry in savedOrder.lines()) {
+                if (entry.startsWith(RetiredAssetJournal.PREFIX)) continue
                 // Empty new workspaces are not corrupt manifest entries.
                 if (entry.isBlank()) continue
                 if (restored.size == MAX_PAGES) break
@@ -370,6 +397,7 @@ class MainActivity : Activity() {
             }
             runOnUiThread {
                 pages.addAll(restored)
+                recoveryRecords.forEach { (name, sha) -> recoveredRetirements[name] = sha }
                 resetHistory()
                 busy = false
                 val workspaceStatus = if (invalid > 0)
@@ -915,7 +943,7 @@ class MainActivity : Activity() {
         val removed = pages.removeAt(index)
         retiredPages[removed.id] = removed
         history.removePage(removed.id)
-        persistOrder()
+        persistOrder(durable = true)
         pruneRetiredPages()
         refreshHistoryButtons()
         status = if (uiPrefs.language == AppLanguage.TR)
@@ -923,9 +951,16 @@ class MainActivity : Activity() {
     }
 
     private fun persistOrder(durable: Boolean = false): Boolean {
-        val manifest = pages.joinToString("\n") {
-            "${it.id}.${it.extension}:${it.sha256}:${it.rotationDegrees}:${it.quad.encode()}"
+        val active = pages.map { it.id.lowercase(java.util.Locale.ROOT) }.toSet()
+        val records = recoveredRetirements + retiredPages.values.associate { it.file.name to it.sha256 }
+        val retiredRows = records.mapNotNull { (name, sha) ->
+            val row = "${RetiredAssetJournal.PREFIX}$name:$sha"
+            if (name.substringBefore('.').lowercase(java.util.Locale.ROOT) !in active &&
+                RetiredAssetJournal.parse(row) != null) row else null
         }
+        val manifest = (pages.map {
+            "${it.id}.${it.extension}:${it.sha256}:${it.rotationDegrees}:${it.quad.encode()}"
+        } + retiredRows).joinToString("\n")
         val editor = preferences.edit().putString("order", manifest)
         if (durable) return editor.commit()
         editor.apply()

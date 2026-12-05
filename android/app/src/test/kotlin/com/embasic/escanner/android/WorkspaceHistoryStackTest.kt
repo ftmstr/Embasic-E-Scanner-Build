@@ -87,6 +87,19 @@ class WorkspaceHistoryStackTest {
         assertEquals(setOf("p1", "p2", "p3"), branch.retainedPageIds())
     }
 
+    @Test fun retirementRowsRejectUnsafeNamesActiveAliasesAndWrongHashes() {
+        val name = "12345678-1234-1234-1234-123456789abc.jpg"
+        val sha = "a".repeat(64)
+        val row = RetiredAssetJournal.encode(name, sha)
+        assertEquals(name to sha, RetiredAssetJournal.parse(row))
+        assertEquals(null, RetiredAssetJournal.parse("#retired:../$name:$sha"))
+        assertEquals(null, RetiredAssetJournal.parse("#retired:$name:bad"))
+        assertFalse(RetiredAssetJournal.canClean(name, sha, setOf(name.uppercase().replace(".JPG", ".png")), sha))
+        assertFalse(RetiredAssetJournal.canClean(name, sha, emptySet(), "b".repeat(64)))
+        assertFalse(RetiredAssetJournal.canClean(name, sha, emptySet(), null))
+        assertTrue(RetiredAssetJournal.canClean(name, sha, emptySet(), sha))
+    }
+
     @Test fun multiDeleteCleansSelectionAndRedoClearsOnNewMutation() {
         val stack = WorkspaceHistoryStack(initial())
         stack.toggleSelection("p2")

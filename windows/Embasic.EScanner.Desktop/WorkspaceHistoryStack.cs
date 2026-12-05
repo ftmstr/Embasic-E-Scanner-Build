@@ -155,3 +155,35 @@ internal sealed class WorkspaceHistoryStack
         return true;
     }
 }
+
+
+internal static class RetiredAssetJournal
+{
+    internal const string Prefix = "#retired:";
+
+    internal static bool TryParse(string row, out string name, out string sha)
+    {
+        name = sha = "";
+        if (!row.StartsWith(Prefix, StringComparison.Ordinal)) return false;
+        var fields = row[Prefix.Length..].Split(':');
+        if (fields.Length != 2 ||
+            !System.Text.RegularExpressions.Regex.IsMatch(fields[0], @"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\.(jpg|png)$") ||
+            !System.Text.RegularExpressions.Regex.IsMatch(fields[1], @"^[0-9a-f]{64}$")) return false;
+        name = fields[0];
+        sha = fields[1];
+        return true;
+    }
+
+    internal static string Encode(string name, string sha)
+    {
+        var row = Prefix + name + ":" + sha;
+        if (!TryParse(row, out _, out _)) throw new InvalidDataException("Invalid retirement record");
+        return row;
+    }
+
+    internal static bool CanClean(string name, string sha, IEnumerable<string> activeNames, string? actualSha) =>
+        TryParse(Prefix + name + ":" + sha, out _, out _) &&
+        !activeNames.Any(active => string.Equals(Path.GetFileNameWithoutExtension(active),
+            Path.GetFileNameWithoutExtension(name), StringComparison.OrdinalIgnoreCase)) &&
+        actualSha == sha;
+}

@@ -139,3 +139,29 @@ internal class WorkspaceHistoryStack(
         return true
     }
 }
+
+
+// Durable retirement records are explicit evidence, not an orphan-directory scan.
+internal object RetiredAssetJournal {
+    private val namePattern = Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\\.(jpg|png)")
+    private val hashPattern = Regex("[0-9a-f]{64}")
+    const val PREFIX = "#retired:"
+
+    fun parse(row: String): Pair<String, String>? {
+        if (!row.startsWith(PREFIX)) return null
+        val fields = row.removePrefix(PREFIX).split(':')
+        if (fields.size != 2 || !namePattern.matches(fields[0]) || !hashPattern.matches(fields[1])) return null
+        return fields[0] to fields[1]
+    }
+
+    fun encode(name: String, sha: String): String {
+        val row = "$PREFIX$name:$sha"
+        require(parse(row) != null)
+        return row
+    }
+
+    fun canClean(name: String, sha: String, activeNames: Set<String>, actualSha: String?): Boolean =
+        parse("$PREFIX$name:$sha") != null &&
+            activeNames.none { it.substringBefore('.').equals(name.substringBefore('.'), ignoreCase = true) } &&
+            actualSha == sha
+}

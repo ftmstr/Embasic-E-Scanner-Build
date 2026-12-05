@@ -253,6 +253,15 @@ Require(deleteBranch.Undo(), "undo before editing");
 deleteBranch.DragMove(0, 1);
 Require(!deleteBranch.CanRedo && deleteBranch.RetainedPageIds().Contains("u2"), "new branch keeps active original");
 Console.WriteLine("PASS: deletion history retains reachable originals and releases evicted references");
+var retiredName = "12345678-1234-1234-1234-123456789abc.jpg";
+var retiredSha = new string('a', 64);
+Require(RetiredAssetJournal.TryParse(RetiredAssetJournal.Encode(retiredName, retiredSha), out var parsedName, out var parsedSha)
+    && parsedName == retiredName && parsedSha == retiredSha, "retirement record roundtrip");
+Require(!RetiredAssetJournal.TryParse("#retired:../" + retiredName + ":" + retiredSha, out _, out _), "unsafe retirement name rejected");
+Require(!RetiredAssetJournal.CanClean(retiredName, retiredSha, new[] { retiredName.ToUpperInvariant().Replace(".JPG", ".png") }, retiredSha), "active alias protected");
+Require(!RetiredAssetJournal.CanClean(retiredName, retiredSha, Array.Empty<string>(), new string('b', 64)), "changed asset protected");
+Require(RetiredAssetJournal.CanClean(retiredName, retiredSha, Array.Empty<string>(), retiredSha), "verified inactive candidate");
+Console.WriteLine("PASS: durable retirement record validation and active alias/hash guards");
 var history = new WorkspaceHistoryStack(new[] {
     new WorkspacePageState("p1"),
     new WorkspacePageState("p2"),

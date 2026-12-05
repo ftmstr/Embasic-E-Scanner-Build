@@ -21,9 +21,11 @@ public sealed partial class MainWindow : Window
     private readonly List<ScanPage> _pages = [];
     private WorkspaceHistoryStack _history = new(Array.Empty<WorkspacePageState>());
     private readonly Dictionary<string, ScanPage> _retiredPages = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _recoveredRetirements = new(StringComparer.Ordinal);
+
 
     // Call only after successful atomic manifest replacement.
-    private void PruneRetiredPages()
+    private async Task PruneRetiredPagesAsync()
     {
         var active = _pages.Select(p => p.FileName).ToHashSet(StringComparer.Ordinal);
         foreach (var key in active) _retiredPages.Remove(key);
@@ -32,7 +34,18 @@ public sealed partial class MainWindow : Window
         {
             try
             {
-                File.Delete(Path.Combine(_privateRoot, key));
+                var path = Path.Combine(_privateRoot, key);
+                if (File.Exists(path))
+                {
+                    if ((File.GetAttributes(_privateRoot) & FileAttributes.ReparsePoint) != 0 ||
+                        (File.GetAttributes(path) & (FileAttributes.ReparsePoint | FileAttributes.Directory)) != 0 ||
+                        new FileInfo(path).Length is <= 0 or > MaxBytes) continue;
+                    using var source = File.OpenRead(path);
+                    var hash = Convert.ToHexStringLower(await SHA256.HashDataAsync(source));
+                    if (!RetiredAssetJournal.CanClean(key, _retiredPages[key].Sha256, active, hash)) continue;
+                    source.Dispose();
+                    File.Delete(path);
+                }
                 _retiredPages.Remove(key);
             }
             catch (IOException) { /* retry after next successful save */ }
@@ -76,7 +89,7 @@ public sealed partial class MainWindow : Window
                 throw;
             }
             RecordHistory();
-            PruneRetiredPages();
+            await PruneRetiredPagesAsync();
             await RenderPagesAsync();
             StatusText.Text = message;
         }
@@ -103,18 +116,24 @@ public sealed partial class MainWindow : Window
             }).ToList();
             _pages.Clear();
             _pages.AddRange(restored);
+            var previousRetired = new Dictionary<string, ScanPage>(_retiredPages, StringComparer.Ordinal);
+            var activeAfter = _pages.Select(p => p.FileName).ToHashSet(StringComparer.Ordinal);
+            foreach (var page in previous)
+                if (!activeAfter.Contains(page.FileName)) _retiredPages[page.FileName] = page;
             try { SaveOrder(); }
             catch
             {
                 _pages.Clear();
                 _pages.AddRange(previous);
+                _retiredPages.Clear();
+                foreach (var entry in previousRetired) _retiredPages.Add(entry.Key, entry.Value);
                 if (undo) _history.Redo(); else _history.Undo();
                 throw;
             }
             var active = _pages.Select(p => p.FileName).ToHashSet(StringComparer.Ordinal);
             foreach (var page in previous)
                 if (!active.Contains(page.FileName)) _retiredPages[page.FileName] = page;
-            PruneRetiredPages();
+            await PruneRetiredPagesAsync();
             await RenderPagesAsync();
             StatusText.Text = _uiPrefs.Language == AppLanguage.Tr
                 ? (undo ? "Düzenleme geri alındı." : "Düzenleme yinelendi.")
@@ -226,7 +245,13 @@ public sealed partial class MainWindow : Window
                     .ToHashSet(StringComparer.OrdinalIgnoreCase);
                 foreach (var entry in File.ReadLines(ManifestPath))
                 {
-                    if (_pages.Count == MaxPages) break;
+                    if (entry.StartsWith(RetiredAssetJournal.Prefix, StringComparison.Ordinal))
+                    {
+                        if (RetiredAssetJournal.TryParse(entry, out var name, out var sha))
+                            _recoveredRetirements[name] = sha;
+                        continue;
+                    }
+                    if (_pages.Count == MaxPages) continue;
                     var chunks = entry.Split(':');
                     if (chunks.Length is not (2 or 3 or 4) ||
                         !System.Text.RegularExpressions.Regex.IsMatch(
@@ -284,7 +309,7 @@ public sealed partial class MainWindow : Window
             }
             if (imported > 0) ResetHistory();
             SaveOrder();
-            PruneRetiredPages();
+            await PruneRetiredPagesAsync();
             await RenderPagesAsync();
             StatusText.Text = $"{imported} görsel eklendi, {refused} reddedildi.";
         }
@@ -655,15 +680,16 @@ public sealed partial class MainWindow : Window
         try
         {
             _pages.RemoveAt(index);
+            _retiredPages[page.FileName] = page;
             try { SaveOrder(); }
             catch
             {
                 _pages.Insert(index, page);
+                _retiredPages.Remove(page.FileName);
                 throw;
             }
-            _retiredPages[page.FileName] = page;
             _history.RemovePage(page.FileName);
-            PruneRetiredPages();
+            await PruneRetiredPagesAsync();
             await RenderPagesAsync();
             StatusText.Text = _uiPrefs.Language == AppLanguage.Tr
                 ? "Sayfa silindi; oturumda geri alınabilir." : "Page removed; undo available in this session.";
@@ -677,10 +703,16 @@ public sealed partial class MainWindow : Window
         var stage = Path.Combine(_privateRoot, "workspace-" + Guid.NewGuid().ToString("N") + ".tmp");
         try
         {
+            var activeIds = _pages.Select(p => Path.GetFileNameWithoutExtension(p.FileName))
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var retirements = new Dictionary<string, string>(_recoveredRetirements, StringComparer.Ordinal);
+            foreach (var page in _retiredPages.Values) retirements[page.FileName] = page.Sha256;
+            var rows = retirements.Where(pair => !activeIds.Contains(Path.GetFileNameWithoutExtension(pair.Key)))
+                .Select(pair => RetiredAssetJournal.Prefix + pair.Key + ":" + pair.Value)
+                .Where(row => RetiredAssetJournal.TryParse(row, out _, out _));
             File.WriteAllLines(stage, _pages.Select(p =>
                 p.FileName + ":" + p.Sha256 + ":" + p.RotationDegrees + ":" +
-                (p.Quad ?? PageQuadRecipe.Full).Encode()),
-                Encoding.UTF8);
+                (p.Quad ?? PageQuadRecipe.Full).Encode()).Concat(rows), Encoding.UTF8);
             File.Move(stage, ManifestPath, true);
         }
         finally { if (File.Exists(stage)) File.Delete(stage); }
