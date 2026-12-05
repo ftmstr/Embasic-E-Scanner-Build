@@ -64,6 +64,29 @@ class WorkspaceHistoryStackTest {
         assertEquals(1, stack.undoDepth)
     }
 
+    @Test fun removedPageRemainsRetainedUntilHistoryEvictionOrBranch() {
+        val original = initial()
+        val stack = WorkspaceHistoryStack(original, maxDepth = 1)
+        stack.removePage("p2")
+        assertEquals(listOf("p1", "p3"), stack.current.pages.map { it.pageId })
+        assertEquals(setOf("p1", "p2", "p3"), stack.retainedPageIds())
+        assertTrue(stack.undo())
+        assertEquals(original, stack.current.pages)
+        assertTrue(stack.redo())
+        stack.removePage("missing")
+        assertEquals(1, stack.undoDepth)
+        stack.dragMove(0, 1)
+        assertEquals(setOf("p1", "p3"), stack.retainedPageIds())
+        assertTrue(stack.undo())
+        assertEquals(listOf("p1", "p3"), stack.current.pages.map { it.pageId })
+        val branch = WorkspaceHistoryStack(original)
+        branch.removePage("p2")
+        assertTrue(branch.undo())
+        branch.dragMove(0, 1)
+        assertFalse(branch.canRedo)
+        assertEquals(setOf("p1", "p2", "p3"), branch.retainedPageIds())
+    }
+
     @Test fun multiDeleteCleansSelectionAndRedoClearsOnNewMutation() {
         val stack = WorkspaceHistoryStack(initial())
         stack.toggleSelection("p2")

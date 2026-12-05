@@ -81,6 +81,20 @@ class MainActivity : Activity() {
 
     private val pages = mutableStateListOf<ScanPage>()
     private var history = WorkspaceHistoryStack(emptyList())
+    // Only session-owned removed pages are retained, never arbitrary private files.
+    private val retiredPages = mutableMapOf<String, ScanPage>()
+
+    private fun pruneRetiredPages() {
+        val retained = history.retainedPageIds() + pages.map { it.id }
+        retiredPages.keys.removeAll(pages.map { it.id }.toSet())
+        val expired = retiredPages.filterKeys { it !in retained }
+        if (expired.isEmpty()) return
+        // A durable manifest must exclude the expired assets before deletion.
+        if (!persistOrder(durable = true)) return
+        for ((id, page) in expired) {
+            if (!page.file.exists() || page.file.delete()) retiredPages.remove(id)
+        }
+    }
     private var canUndo by mutableStateOf(false)
     private var canRedo by mutableStateOf(false)
 
@@ -95,23 +109,28 @@ class MainActivity : Activity() {
 
     private fun resetHistory() {
         history = WorkspaceHistoryStack(editStates())
+        pruneRetiredPages()
         refreshHistoryButtons()
     }
 
     private fun recordHistory() {
         history.recordEdits(editStates())
+        pruneRetiredPages()
         refreshHistoryButtons()
     }
 
     private fun applyHistory(undo: Boolean) {
         if (busy || !(if (undo) history.undo() else history.redo())) return
-        val originals = pages.associateBy { it.id }
+        val originals = retiredPages + pages.associateBy { it.id }
         val restored = history.current.pages.map { state ->
             originals.getValue(state.pageId).copy(rotationDegrees = state.rotationDegrees, quad = state.quad)
         }
+        val restoredIds = restored.map { it.id }.toSet()
+        for (page in pages) if (page.id !in restoredIds) retiredPages[page.id] = page
         pages.clear()
         pages.addAll(restored)
         persistOrder()
+        pruneRetiredPages()
         refreshHistoryButtons()
         status = if (uiPrefs.language == AppLanguage.TR) {
             if (undo) "Düzenleme geri alındı" else "Düzenleme yinelendi"
@@ -894,17 +913,23 @@ class MainActivity : Activity() {
     private fun removePage(index: Int) {
         if (busy || index !in pages.indices) return
         val removed = pages.removeAt(index)
-        resetHistory()
-        removed.file.delete()
+        retiredPages[removed.id] = removed
+        history.removePage(removed.id)
         persistOrder()
-        status = "Sayfa silindi"
+        pruneRetiredPages()
+        refreshHistoryButtons()
+        status = if (uiPrefs.language == AppLanguage.TR)
+            "Sayfa silindi; oturumda geri alınabilir" else "Page removed; undo available in this session"
     }
 
-    private fun persistOrder() {
+    private fun persistOrder(durable: Boolean = false): Boolean {
         val manifest = pages.joinToString("\n") {
             "${it.id}.${it.extension}:${it.sha256}:${it.rotationDegrees}:${it.quad.encode()}"
         }
-        preferences.edit().putString("order", manifest).apply()
+        val editor = preferences.edit().putString("order", manifest)
+        if (durable) return editor.commit()
+        editor.apply()
+        return true
     }
 
     private fun digestFile(file: File): String {

@@ -66,6 +66,13 @@ internal sealed class WorkspaceHistoryStack
         Commit(list);
     }
 
+    internal void RemovePage(string pageId) =>
+        Commit(Current.Pages.Where(p => p.PageId != pageId).ToList());
+
+    internal IReadOnlySet<string> RetainedPageIds() =>
+        _undo.Concat(_redo).Append(Current).SelectMany(snapshot => snapshot.Pages)
+            .Select(page => page.PageId).ToHashSet(StringComparer.Ordinal);
+
     internal void ToggleSelection(string pageId)
     {
         if (Current.Pages.All(p => p.PageId != pageId)) return;

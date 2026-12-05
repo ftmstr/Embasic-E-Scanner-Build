@@ -58,6 +58,14 @@ internal class WorkspaceHistoryStack(
         commit(nextPages.toList())
     }
 
+    fun removePage(pageId: String) {
+        commit(current.pages.filterNot { it.pageId == pageId })
+    }
+
+    fun retainedPageIds(): Set<String> =
+        (sequenceOf(current) + undoStack.asSequence() + redoStack.asSequence())
+            .flatMap { it.pages.asSequence() }.map { it.pageId }.toSet()
+
     fun toggleSelection(pageId: String) {
         if (current.pages.none { it.pageId == pageId }) return
         val next = current.selectedPageIds.toMutableSet()

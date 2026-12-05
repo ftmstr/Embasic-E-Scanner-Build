@@ -237,6 +237,22 @@ try
 catch (InvalidDataException) { }
 Require(uiHistory.Current.Pages.SequenceEqual(uiEdited), "rejected UI edit leaves history unchanged");
 Console.WriteLine("PASS: workspace UI edit history contract (order, rotation, crop, no-op, membership boundary)");
+var deleteHistory = new WorkspaceHistoryStack(uiOriginal, 1);
+deleteHistory.RemovePage("u2");
+Require(deleteHistory.Current.Pages.Count == 1 && deleteHistory.RetainedPageIds().Contains("u2"),
+    "deleted original retained while undo reachable");
+Require(deleteHistory.Undo() && deleteHistory.Current.Pages.SequenceEqual(uiOriginal), "undo deletion restores order");
+Require(deleteHistory.Redo() && deleteHistory.Current.Pages.Count == 1, "redo deletion");
+deleteHistory.RemovePage("missing");
+deleteHistory.RecordEdits(new[] { uiOriginal[0] with { RotationDegrees = 90 } });
+Require(!deleteHistory.RetainedPageIds().Contains("u2"), "evicted deletion no longer retains original");
+Require(deleteHistory.Undo() && deleteHistory.Current.Pages.Count == 1, "evicted deletion cannot be undone");
+var deleteBranch = new WorkspaceHistoryStack(uiOriginal);
+deleteBranch.RemovePage("u2");
+Require(deleteBranch.Undo(), "undo before editing");
+deleteBranch.DragMove(0, 1);
+Require(!deleteBranch.CanRedo && deleteBranch.RetainedPageIds().Contains("u2"), "new branch keeps active original");
+Console.WriteLine("PASS: deletion history retains reachable originals and releases evicted references");
 var history = new WorkspaceHistoryStack(new[] {
     new WorkspacePageState("p1"),
     new WorkspacePageState("p2"),

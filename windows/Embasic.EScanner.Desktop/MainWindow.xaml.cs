@@ -20,6 +20,25 @@ public sealed partial class MainWindow : Window
         int RotationDegrees = 0, PageQuadRecipe? Quad = null);
     private readonly List<ScanPage> _pages = [];
     private WorkspaceHistoryStack _history = new(Array.Empty<WorkspacePageState>());
+    private readonly Dictionary<string, ScanPage> _retiredPages = new(StringComparer.Ordinal);
+
+    // Call only after successful atomic manifest replacement.
+    private void PruneRetiredPages()
+    {
+        var active = _pages.Select(p => p.FileName).ToHashSet(StringComparer.Ordinal);
+        foreach (var key in active) _retiredPages.Remove(key);
+        var retained = _history.RetainedPageIds();
+        foreach (var key in _retiredPages.Keys.Where(key => !retained.Contains(key)).ToArray())
+        {
+            try
+            {
+                File.Delete(Path.Combine(_privateRoot, key));
+                _retiredPages.Remove(key);
+            }
+            catch (IOException) { /* retry after next successful save */ }
+            catch (UnauthorizedAccessException) { /* preserve asset on denied cleanup */ }
+        }
+    }
 
     private IEnumerable<WorkspacePageState> EditStates() => _pages.Select(p =>
         new WorkspacePageState(p.FileName, p.RotationDegrees, p.Quad ?? PageQuadRecipe.Full));
@@ -57,6 +76,7 @@ public sealed partial class MainWindow : Window
                 throw;
             }
             RecordHistory();
+            PruneRetiredPages();
             await RenderPagesAsync();
             StatusText.Text = message;
         }
@@ -74,7 +94,8 @@ public sealed partial class MainWindow : Window
         var previous = _pages.ToArray();
         try
         {
-            var originals = previous.ToDictionary(p => p.FileName, StringComparer.Ordinal);
+            var originals = new Dictionary<string, ScanPage>(_retiredPages, StringComparer.Ordinal);
+            foreach (var page in previous) originals[page.FileName] = page;
             var restored = _history.Current.Pages.Select(state => originals[state.PageId] with
             {
                 RotationDegrees = state.RotationDegrees,
@@ -90,6 +111,10 @@ public sealed partial class MainWindow : Window
                 if (undo) _history.Redo(); else _history.Undo();
                 throw;
             }
+            var active = _pages.Select(p => p.FileName).ToHashSet(StringComparer.Ordinal);
+            foreach (var page in previous)
+                if (!active.Contains(page.FileName)) _retiredPages[page.FileName] = page;
+            PruneRetiredPages();
             await RenderPagesAsync();
             StatusText.Text = _uiPrefs.Language == AppLanguage.Tr
                 ? (undo ? "Düzenleme geri alındı." : "Düzenleme yinelendi.")
@@ -259,6 +284,7 @@ public sealed partial class MainWindow : Window
             }
             if (imported > 0) ResetHistory();
             SaveOrder();
+            PruneRetiredPages();
             await RenderPagesAsync();
             StatusText.Text = $"{imported} görsel eklendi, {refused} reddedildi.";
         }
@@ -624,13 +650,26 @@ public sealed partial class MainWindow : Window
     private async Task RemovePageAsync(int index)
     {
         if (_busy || index < 0 || index >= _pages.Count) return;
+        SetBusy(true);
         var page = _pages[index];
-        _pages.RemoveAt(index);
-        ResetHistory();
-        SaveOrder();
-        File.Delete(Path.Combine(_privateRoot, page.FileName));
-        await RenderPagesAsync();
-        StatusText.Text = "Sayfa silindi.";
+        try
+        {
+            _pages.RemoveAt(index);
+            try { SaveOrder(); }
+            catch
+            {
+                _pages.Insert(index, page);
+                throw;
+            }
+            _retiredPages[page.FileName] = page;
+            _history.RemovePage(page.FileName);
+            PruneRetiredPages();
+            await RenderPagesAsync();
+            StatusText.Text = _uiPrefs.Language == AppLanguage.Tr
+                ? "Sayfa silindi; oturumda geri alınabilir." : "Page removed; undo available in this session.";
+        }
+        catch (Exception ex) { StatusText.Text = "Workspace: " + ex.GetType().Name; }
+        finally { SetBusy(false); }
     }
 
     private void SaveOrder()
