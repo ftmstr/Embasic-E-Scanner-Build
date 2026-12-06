@@ -283,23 +283,8 @@ public sealed partial class MainWindow : Window
                 }
                 // Do not carry ambiguous/active-alias journal records into a later rewritten manifest.
                 _recoveredRetirements.Clear();
-                var candidates = RetiredAssetJournal.RecoveryCandidates(manifest);
-                foreach (var candidate in candidates) _recoveredRetirements[candidate.Key] = candidate.Value;
-                foreach (var candidate in candidates)
-                {
-                    try
-                    {
-                        var path = Path.Combine(_privateRoot, candidate.Key);
-                        if (!File.Exists(path)) continue;
-                        if ((File.GetAttributes(path) & (System.IO.FileAttributes.ReparsePoint | System.IO.FileAttributes.Directory)) != 0 ||
-                            new FileInfo(path).Length is <= 0 or > MaxBytes) continue;
-                        if (await DigestAsync(path) != candidate.Value) continue;
-                        File.Delete(path);
-                        _recoveredRetirements.Remove(candidate.Key);
-                    }
-                    catch (IOException) { /* keep journal for next startup */ }
-                    catch (UnauthorizedAccessException) { /* preserve asset */ }
-                }
+                var pending = await Task.Run(() => RetiredAssetJournal.Recover(_privateRoot, manifest, MaxBytes));
+                foreach (var candidate in pending) _recoveredRetirements[candidate.Key] = candidate.Value;
             }
             ResetHistory();
             _workspaceRestored = true;

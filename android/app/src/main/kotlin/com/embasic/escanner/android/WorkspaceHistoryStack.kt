@@ -182,6 +182,35 @@ internal object RetiredAssetJournal {
         return retired.filter { (name, sha) -> canClean(name, sha, active, sha) }
     }
 
+    // Caller owns the workspace lease; retain failed candidates for replay.
+    fun recover(root: java.nio.file.Path, manifest: String, maxBytes: Long): Map<String, String> {
+        val pending = recoveryCandidates(manifest).toMutableMap()
+        val noLinks = java.nio.file.LinkOption.NOFOLLOW_LINKS
+        for ((name, sha) in pending.toMap()) {
+            val path = root.resolve(name)
+            try {
+                if (java.nio.file.Files.notExists(path, noLinks)) {
+                    pending.remove(name)
+                    continue
+                }
+                if (!java.nio.file.Files.isRegularFile(path, noLinks) ||
+                    java.nio.file.Files.size(path) !in 1..maxBytes) continue
+                val digest = java.security.MessageDigest.getInstance("SHA-256")
+                java.nio.file.Files.newInputStream(path, noLinks).use { input ->
+                    val buffer = ByteArray(8192)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        digest.update(buffer, 0, count)
+                    }
+                }
+                val actual = digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
+                if (actual == sha && java.nio.file.Files.deleteIfExists(path)) pending.remove(name)
+            } catch (_: Exception) { /* preserve candidate for retry */ }
+        }
+        return pending
+    }
+
     fun canClean(name: String, sha: String, activeNames: Set<String>, actualSha: String?): Boolean =
         parse("$PREFIX$name:$sha") != null &&
             activeNames.none { it.substringBefore('.').equals(name.substringBefore('.'), ignoreCase = true) } &&

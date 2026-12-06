@@ -120,6 +120,52 @@ class WorkspaceHistoryStackTest {
         } finally { root.toFile().deleteRecursively() }
     }
 
+    @Test fun realFilesystemRecoveryPreservesOriginalsAndReplaysAfterCrash() {
+        val root = java.nio.file.Files.createTempDirectory("workspace-recovery")
+        try {
+            val lease = checkNotNull(WorkspaceLease.acquire(root))
+            try {
+                val bytes = byteArrayOf(1, 2, 3, 4)
+                val sha = java.security.MessageDigest.getInstance("SHA-256").digest(bytes)
+                    .joinToString("") { "%02x".format(it.toInt() and 255) }
+                fun name(i: Int) = "00000000-0000-0000-0000-${i.toString().padStart(12, '0')}.jpg"
+                fun row(i: Int) = RetiredAssetJournal.encode(name(i), sha)
+                for (i in 1..4) java.nio.file.Files.write(root.resolve(name(i)), bytes)
+                java.nio.file.Files.write(root.resolve(name(3)), byteArrayOf(9))
+                val manifest = listOf(row(1), row(2), row(3), row(5),
+                    name(2).replace(".jpg", ".png") + ":" + sha).joinToString("\n")
+                assertTrue(RetiredAssetJournal.recover(root, manifest + "\nbroken", 64).isEmpty())
+                assertTrue(java.nio.file.Files.exists(root.resolve(name(1))))
+                val pending = RetiredAssetJournal.recover(root, manifest, 64)
+                assertFalse(java.nio.file.Files.exists(root.resolve(name(1))))
+                for (i in listOf(2, 4)) assertTrue(bytes.contentEquals(java.nio.file.Files.readAllBytes(root.resolve(name(i)))))
+                assertTrue(byteArrayOf(9).contentEquals(java.nio.file.Files.readAllBytes(root.resolve(name(3)))))
+                assertEquals(mapOf(name(3) to sha), pending)
+                assertEquals(pending, RetiredAssetJournal.recover(root, manifest, 64))
+            } finally { lease.close() }
+        } finally { root.toFile().deleteRecursively() }
+    }
+
+    @Test fun recreatedOwnerCannotEnterUntilPreviousIoQueueDrains() {
+        val root = java.nio.file.Files.createTempDirectory("workspace-recreate")
+        val executor = java.util.concurrent.Executors.newSingleThreadExecutor()
+        val unblock = java.util.concurrent.CountDownLatch(1)
+        try {
+            val old = checkNotNull(WorkspaceLease.acquire(root))
+            executor.submit { unblock.await() }
+            val released = executor.submit { old.close() }
+            assertEquals(null, WorkspaceLease.acquire(root))
+            unblock.countDown()
+            released.get(5, java.util.concurrent.TimeUnit.SECONDS)
+            checkNotNull(WorkspaceLease.acquire(root)).close()
+        } finally {
+            unblock.countDown()
+            executor.shutdown()
+            executor.awaitTermination(5, java.util.concurrent.TimeUnit.SECONDS)
+            root.toFile().deleteRecursively()
+        }
+    }
+
     @Test fun multiDeleteCleansSelectionAndRedoClearsOnNewMutation() {
         val stack = WorkspaceHistoryStack(initial())
         stack.toggleSelection("p2")

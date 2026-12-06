@@ -5,6 +5,47 @@ static void Require(bool condition, string why)
     if (!condition) throw new Exception("FAIL: " + why);
 }
 
+// Child uses the production lease, and is killed without disposal by the parent.
+if (args.Length == 2 && args[0] == "--lease-child")
+{
+    using var childLease = WorkspaceLease.Acquire(args[1]);
+    if (childLease == null) return 2;
+    Console.WriteLine("LOCKED");
+    Console.Out.Flush();
+    System.Threading.Thread.Sleep(System.Threading.Timeout.Infinite);
+    return 0;
+}
+
+static void ExerciseRecovery()
+{
+    var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(root);
+    try
+    {
+        using var lease = WorkspaceLease.Acquire(root);
+        Require(lease != null, "recovery owner");
+        var bytes = new byte[] { 1, 2, 3, 4 };
+        var sha = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)).ToLowerInvariant();
+        string Name(int i) => $"00000000-0000-0000-0000-{i:D12}.jpg";
+        string Row(int i) => RetiredAssetJournal.Encode(Name(i), sha);
+        foreach (var i in new[] { 1, 2, 3, 4 }) File.WriteAllBytes(Path.Combine(root, Name(i)), bytes);
+        File.WriteAllBytes(Path.Combine(root, Name(3)), new byte[] { 9 });
+        var manifest = new[] { Row(1), Row(2), Row(3), Row(5), Name(2).Replace(".jpg", ".png") + ":" + sha };
+        Require(RetiredAssetJournal.Recover(root, manifest.Append("broken"), 64).Count == 0, "malformed manifest blocks cleanup");
+        Require(File.Exists(Path.Combine(root, Name(1))), "malformed manifest preserved bytes");
+        var pending = RetiredAssetJournal.Recover(root, manifest, 64);
+        Require(!File.Exists(Path.Combine(root, Name(1))), "verified retired file removed");
+        Require(File.ReadAllBytes(Path.Combine(root, Name(2))).SequenceEqual(bytes), "active alias original preserved");
+        Require(File.ReadAllBytes(Path.Combine(root, Name(3))).SequenceEqual(new byte[] { 9 }), "changed hash preserved");
+        Require(File.ReadAllBytes(Path.Combine(root, Name(4))).SequenceEqual(bytes), "unlisted original preserved");
+        Require(pending.Keys.SequenceEqual(new[] { Name(3) }), "missing file completed, mismatch pending");
+        Require(RetiredAssetJournal.Recover(root, manifest, 64).Keys.SequenceEqual(pending.Keys), "crash replay idempotent");
+        Console.WriteLine("PASS: actual retired asset filesystem recovery, preservation and crash replay");
+    }
+    finally { Directory.Delete(root, true); }
+}
+ExerciseRecovery();
+
 // Same UX contract as Android: canonical persisted 0,90,180,270;
 // original image SHA/bytes unchanged; cyclic clockwise and reset.
 int angle = 0;
@@ -281,6 +322,37 @@ try
     Require(next != null, "workspace lease reacquired");
 }
 finally { Directory.Delete(leaseRoot, true); }
+var faultRoot = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+Directory.CreateDirectory(faultRoot);
+try
+{
+    var start = new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!) {
+        UseShellExecute = false, RedirectStandardOutput = true
+    };
+    if (Path.GetFileNameWithoutExtension(Environment.ProcessPath!).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
+        start.ArgumentList.Add(typeof(WorkspaceLease).Assembly.Location);
+    start.ArgumentList.Add("--lease-child");
+    start.ArgumentList.Add(faultRoot);
+    using var child = System.Diagnostics.Process.Start(start)!;
+    try
+    {
+        var ready = child.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(15)).GetAwaiter().GetResult();
+        Require(ready == "LOCKED", "child acquired production lease");
+        using var blocked = WorkspaceLease.Acquire(faultRoot);
+        Require(blocked == null, "cross-process lease excludes concurrent owner");
+    }
+    finally
+    {
+        if (!child.HasExited) child.Kill();
+        Require(child.WaitForExit(15000), "child exits after forced kill");
+    }
+    using var recovered = WorkspaceLease.Acquire(faultRoot);
+    Require(recovered != null, "lease recoverable after forced process death");
+    Require(File.Exists(Path.Combine(faultRoot, "workspace.lock")), "lock sentinel survives crash");
+    Console.WriteLine("PASS: actual cross-process workspace lease and forced-kill recovery");
+}
+finally { Directory.Delete(faultRoot, true); }
+
 
 var history = new WorkspaceHistoryStack(new[] {
     new WorkspacePageState("p1"),

@@ -375,16 +375,7 @@ class MainActivity : Activity() {
             val restoredIds = mutableSetOf<String>()
             var invalid = 0
             val savedOrder = preferences.getString("order", "").orEmpty()
-            val recoveryRecords = RetiredAssetJournal.recoveryCandidates(savedOrder).toMutableMap()
-            for ((name, sha) in recoveryRecords.toMap()) {
-                val file = File(assets, name)
-                try {
-                    val noLinks = java.nio.file.LinkOption.NOFOLLOW_LINKS
-                    if (Files.notExists(file.toPath(), noLinks) ||
-                        (Files.isRegularFile(file.toPath(), noLinks) && file.length() in 1..MAX_BYTES &&
-                         digestFile(file) == sha && file.delete())) recoveryRecords.remove(name)
-                } catch (_: Exception) { /* preserve record for retry */ }
-            }
+            val recoveryRecords = RetiredAssetJournal.recover(assets.toPath(), savedOrder, MAX_BYTES)
             for (entry in savedOrder.lines()) {
                 if (entry.startsWith(RetiredAssetJournal.PREFIX)) continue
                 // Empty new workspaces are not corrupt manifest entries.

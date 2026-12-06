@@ -209,6 +209,33 @@ internal static class RetiredAssetJournal
             .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
     }
 
+    // Caller holds the exclusive workspace lease throughout this operation.
+    internal static Dictionary<string, string> Recover(string root, IEnumerable<string> manifest, long maxBytes)
+    {
+        var pending = RecoveryCandidates(manifest).ToDictionary(pair => pair.Key, pair => pair.Value);
+        foreach (var candidate in pending.ToArray())
+        {
+            var path = Path.Combine(root, candidate.Key);
+            try
+            {
+                var attributes = File.GetAttributes(path);
+                if ((attributes & (System.IO.FileAttributes.ReparsePoint | System.IO.FileAttributes.Directory)) != 0 ||
+                    new FileInfo(path).Length is <= 0 || new FileInfo(path).Length > maxBytes) continue;
+                using (var stream = File.OpenRead(path))
+                {
+                    var actual = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(stream)).ToLowerInvariant();
+                    if (actual != candidate.Value) continue;
+                }
+                File.Delete(path);
+                pending.Remove(candidate.Key);
+            }
+            catch (FileNotFoundException) { pending.Remove(candidate.Key); }
+            catch (IOException) { /* retry on next startup */ }
+            catch (UnauthorizedAccessException) { /* preserve original */ }
+        }
+        return pending;
+    }
+
     internal static bool CanClean(string name, string sha, IEnumerable<string> activeNames, string? actualSha) =>
         TryParse(Prefix + name + ":" + sha, out _, out _) &&
         !activeNames.Any(active => string.Equals(Path.GetFileNameWithoutExtension(active),
