@@ -186,6 +186,7 @@ internal object RetiredAssetJournal {
     fun recover(root: java.nio.file.Path, manifest: String, maxBytes: Long): Map<String, String> {
         val pending = recoveryCandidates(manifest).toMutableMap()
         val noLinks = java.nio.file.LinkOption.NOFOLLOW_LINKS
+        if (!java.nio.file.Files.isDirectory(root, noLinks)) return pending
         for ((name, sha) in pending.toMap()) {
             val path = root.resolve(name)
             try {
@@ -193,19 +194,30 @@ internal object RetiredAssetJournal {
                     pending.remove(name)
                     continue
                 }
-                if (!java.nio.file.Files.isRegularFile(path, noLinks) ||
-                    java.nio.file.Files.size(path) !in 1..maxBytes) continue
+                val before = java.nio.file.Files.readAttributes(path, java.nio.file.attribute.BasicFileAttributes::class.java, noLinks)
+                if (!before.isRegularFile || before.size() !in 1..maxBytes) continue
                 val digest = java.security.MessageDigest.getInstance("SHA-256")
+                var total = 0L
                 java.nio.file.Files.newInputStream(path, noLinks).use { input ->
                     val buffer = ByteArray(8192)
                     while (true) {
                         val count = input.read(buffer)
                         if (count < 0) break
+                        if (count.toLong() > maxBytes - total || count.toLong() > before.size() - total)
+                            throw java.io.IOException("retired asset grew")
+                        total += count
                         digest.update(buffer, 0, count)
                     }
                 }
+                if (total != before.size()) continue
                 val actual = digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
-                if (actual == sha && java.nio.file.Files.deleteIfExists(path)) pending.remove(name)
+                if (actual != sha) continue
+                val after = java.nio.file.Files.readAttributes(path, java.nio.file.attribute.BasicFileAttributes::class.java, noLinks)
+                if (!after.isRegularFile || after.size() != before.size() ||
+                    after.lastModifiedTime() != before.lastModifiedTime() ||
+                    after.creationTime() != before.creationTime() || before.fileKey() == null ||
+                    before.fileKey() != after.fileKey()) continue
+                if (java.nio.file.Files.deleteIfExists(path)) pending.remove(name)
             } catch (_: Exception) { /* preserve candidate for retry */ }
         }
         return pending

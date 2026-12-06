@@ -45,6 +45,51 @@ static void ExerciseRecovery()
     finally { Directory.Delete(root, true); }
 }
 ExerciseRecovery();
+static void ExerciseRecoveryBoundaries()
+{
+    var parent = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+    var root = Path.Combine(parent, "workspace");
+    Directory.CreateDirectory(root);
+    try
+    {
+        var original = Path.Combine(parent, "original.jpg");
+        var bytes = new byte[] { 1, 2, 3, 4 };
+        File.WriteAllBytes(original, bytes);
+        string Name(int i) => $"00000000-0000-0000-0000-{i:D12}.jpg";
+        string Row(int i, byte[] b) => RetiredAssetJournal.Encode(Name(i), Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(b)).ToLowerInvariant());
+        var oversized = new byte[65];
+        File.WriteAllBytes(Path.Combine(root, Name(1)), oversized);
+        File.WriteAllBytes(Path.Combine(root, Name(2)), Array.Empty<byte>());
+        File.WriteAllBytes(Path.Combine(root, Name(3)), bytes);
+        File.WriteAllBytes(Path.Combine(root, Name(4)), new byte[] { 4, 3, 2, 1 });
+        var manifest = new[] { Row(1, oversized), Row(2, Array.Empty<byte>()), Row(3, bytes), Row(4, bytes) };
+        var pending = RetiredAssetJournal.Recover(root, manifest, 64);
+        Require(pending.Keys.Order().SequenceEqual(new[] { Name(1), Name(2), Name(4) }), "oversize empty and modified files retained");
+        Require(!File.Exists(Path.Combine(root, Name(3))), "valid file deleted");
+        Require(File.ReadAllBytes(Path.Combine(root, Name(4))).SequenceEqual(new byte[] { 4, 3, 2, 1 }), "modified bytes preserved");
+        var link = Path.Combine(root, Name(5));
+        var alias = Path.Combine(parent, "alias");
+        try
+        {
+            File.CreateSymbolicLink(link, original);
+            Directory.CreateSymbolicLink(alias, root);
+        }
+        catch (Exception e) when (OperatingSystem.IsWindows() && (e is IOException || e is UnauthorizedAccessException))
+        {
+            Console.WriteLine("SKIP: Windows symlink fixture creation unavailable");
+            return;
+        }
+        Require(RetiredAssetJournal.Recover(root, new[] { Row(5, bytes) }, 64).ContainsKey(Name(5)), "symlink retained");
+        File.WriteAllBytes(Path.Combine(root, Name(6)), bytes);
+        Require(RetiredAssetJournal.Recover(alias, new[] { Row(6, bytes) }, 64).ContainsKey(Name(6)), "linked root rejected");
+        Require(File.Exists(Path.Combine(root, Name(6))), "linked root original preserved");
+        Require(File.ReadAllBytes(original).SequenceEqual(bytes) && File.GetAttributes(link).HasFlag(FileAttributes.ReparsePoint), "link and target preserved");
+        Console.WriteLine("PASS: real recovery symlink, linked root, size and changed bytes boundaries");
+    }
+    finally { Directory.Delete(parent, true); }
+}
+ExerciseRecoveryBoundaries();
+
 
 // Same UX contract as Android: canonical persisted 0,90,180,270;
 // original image SHA/bytes unchanged; cyclic clockwise and reset.

@@ -218,6 +218,43 @@ class WorkspaceHistoryStackTest {
         }
     }
 
+    @Test fun recoveryRejectsSymlinkRootSizeAndChangedBytes() {
+        val parent = java.nio.file.Files.createTempDirectory("recovery-boundaries")
+        val root = java.nio.file.Files.createDirectory(parent.resolve("workspace"))
+        try {
+            val bytes = byteArrayOf(1, 2, 3, 4)
+            val original = java.nio.file.Files.write(parent.resolve("original.jpg"), bytes)
+            fun name(i: Int) = "00000000-0000-0000-0000-${i.toString().padStart(12, '0')}.jpg"
+            fun row(i: Int, content: ByteArray): String {
+                val sha = java.security.MessageDigest.getInstance("SHA-256").digest(content)
+                    .joinToString("") { "%02x".format(it.toInt() and 255) }
+                return RetiredAssetJournal.encode(name(i), sha)
+            }
+            val oversized = ByteArray(65)
+            java.nio.file.Files.write(root.resolve(name(1)), oversized)
+            java.nio.file.Files.write(root.resolve(name(2)), ByteArray(0))
+            java.nio.file.Files.write(root.resolve(name(3)), bytes)
+            val changed = byteArrayOf(4, 3, 2, 1)
+            java.nio.file.Files.write(root.resolve(name(4)), changed)
+            java.nio.file.Files.createSymbolicLink(root.resolve(name(5)), original)
+            val manifest = listOf(row(1, oversized), row(2, ByteArray(0)), row(3, bytes), row(4, bytes), row(5, bytes)).joinToString("\n")
+            val pending = RetiredAssetJournal.recover(root, manifest, 64)
+            assertEquals(setOf(name(1), name(2), name(4), name(5)), pending.keys)
+            assertFalse(java.nio.file.Files.exists(root.resolve(name(3))))
+            assertTrue(changed.contentEquals(java.nio.file.Files.readAllBytes(root.resolve(name(4)))))
+            assertTrue(bytes.contentEquals(java.nio.file.Files.readAllBytes(original)))
+            assertTrue(java.nio.file.Files.isSymbolicLink(root.resolve(name(5))))
+            val alias = java.nio.file.Files.createSymbolicLink(parent.resolve("alias"), root)
+            java.nio.file.Files.write(root.resolve(name(6)), bytes)
+            assertTrue(RetiredAssetJournal.recover(alias, row(6, bytes), 64).containsKey(name(6)))
+            assertTrue(bytes.contentEquals(java.nio.file.Files.readAllBytes(root.resolve(name(6)))))
+        } finally {
+            java.nio.file.Files.deleteIfExists(parent.resolve("alias"))
+            java.nio.file.Files.deleteIfExists(root.resolve("00000000-0000-0000-0000-000000000005.jpg"))
+            parent.toFile().deleteRecursively()
+        }
+    }
+
     @Test fun multiDeleteCleansSelectionAndRedoClearsOnNewMutation() {
         val stack = WorkspaceHistoryStack(initial())
         stack.toggleSelection("p2")
