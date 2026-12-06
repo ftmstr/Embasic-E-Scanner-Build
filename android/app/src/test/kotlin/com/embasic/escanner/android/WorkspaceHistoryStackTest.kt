@@ -100,6 +100,26 @@ class WorkspaceHistoryStackTest {
         assertTrue(RetiredAssetJournal.canClean(name, sha, emptySet(), sha))
     }
 
+    @Test fun restartRecoveryRequiresUnambiguousManifestAndExclusiveLease() {
+        val name = "12345678-1234-1234-1234-123456789abc.jpg"
+        val sha = "a".repeat(64)
+        val row = RetiredAssetJournal.encode(name, sha)
+        assertEquals(mapOf(name to sha), RetiredAssetJournal.recoveryCandidates(row))
+        assertTrue(RetiredAssetJournal.recoveryCandidates("$row\n${name.replace(".jpg", ".png")}:$sha").isEmpty())
+        assertTrue(RetiredAssetJournal.recoveryCandidates("$row\ninvalid").isEmpty())
+        assertTrue(RetiredAssetJournal.recoveryCandidates("$row\n$row").isEmpty())
+        val root = java.nio.file.Files.createTempDirectory("workspace-lease")
+        try {
+            val first = checkNotNull(WorkspaceLease.acquire(root))
+            try { assertEquals(null, WorkspaceLease.acquire(root)) } finally { first.close() }
+            val second = checkNotNull(WorkspaceLease.acquire(root))
+            try {
+                first.close()
+                assertEquals(null, WorkspaceLease.acquire(root))
+            } finally { second.close() }
+        } finally { root.toFile().deleteRecursively() }
+    }
+
     @Test fun multiDeleteCleansSelectionAndRedoClearsOnNewMutation() {
         val stack = WorkspaceHistoryStack(initial())
         stack.toggleSelection("p2")

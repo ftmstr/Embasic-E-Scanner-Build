@@ -19,6 +19,8 @@ public sealed partial class MainWindow : Window
     private sealed record ScanPage(string FileName, string Sha256,
         int RotationDegrees = 0, PageQuadRecipe? Quad = null);
     private readonly List<ScanPage> _pages = [];
+    // Held for process lifetime so pending async work cannot outlive the lease.
+    private static FileStream? _processLease;
     private WorkspaceHistoryStack _history = new(Array.Empty<WorkspacePageState>());
     private readonly Dictionary<string, ScanPage> _retiredPages = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _recoveredRetirements = new(StringComparer.Ordinal);
@@ -155,6 +157,12 @@ public sealed partial class MainWindow : Window
     {
         InitializeComponent();
         Directory.CreateDirectory(_privateRoot);
+        if (_processLease != null || (_processLease = WorkspaceLease.Acquire(_privateRoot)) == null)
+        {
+            SetBusy(true, "Çalışma alanı başka bir oturumda açık.");
+            AddImagesButton.IsEnabled = false;
+            return;
+        }
         LoadUiPreferences();
         ApplyLocalizationAndTheme();
         PageStack.Loaded += async (_, _) => await RestoreAsync();
@@ -243,7 +251,8 @@ public sealed partial class MainWindow : Window
             {
                 var restoredIds = _pages.Select(p => Path.GetFileNameWithoutExtension(p.FileName))
                     .ToHashSet(StringComparer.OrdinalIgnoreCase);
-                foreach (var entry in File.ReadLines(ManifestPath))
+                var manifest = await File.ReadAllLinesAsync(ManifestPath);
+                foreach (var entry in manifest)
                 {
                     if (entry.StartsWith(RetiredAssetJournal.Prefix, StringComparison.Ordinal))
                     {
@@ -271,6 +280,25 @@ public sealed partial class MainWindow : Window
                         _pages.Add(new ScanPage(chunks[0], chunks[1], rotation, quad));
                         restoredIds.Add(identity);
                     }
+                }
+                // Do not carry ambiguous/active-alias journal records into a later rewritten manifest.
+                _recoveredRetirements.Clear();
+                var candidates = RetiredAssetJournal.RecoveryCandidates(manifest);
+                foreach (var candidate in candidates) _recoveredRetirements[candidate.Key] = candidate.Value;
+                foreach (var candidate in candidates)
+                {
+                    try
+                    {
+                        var path = Path.Combine(_privateRoot, candidate.Key);
+                        if (!File.Exists(path)) continue;
+                        if ((File.GetAttributes(path) & (System.IO.FileAttributes.ReparsePoint | System.IO.FileAttributes.Directory)) != 0 ||
+                            new FileInfo(path).Length is <= 0 or > MaxBytes) continue;
+                        if (await DigestAsync(path) != candidate.Value) continue;
+                        File.Delete(path);
+                        _recoveredRetirements.Remove(candidate.Key);
+                    }
+                    catch (IOException) { /* keep journal for next startup */ }
+                    catch (UnauthorizedAccessException) { /* preserve asset */ }
                 }
             }
             ResetHistory();

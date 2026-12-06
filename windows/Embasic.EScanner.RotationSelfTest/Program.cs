@@ -262,6 +262,26 @@ Require(!RetiredAssetJournal.CanClean(retiredName, retiredSha, new[] { retiredNa
 Require(!RetiredAssetJournal.CanClean(retiredName, retiredSha, Array.Empty<string>(), new string('b', 64)), "changed asset protected");
 Require(RetiredAssetJournal.CanClean(retiredName, retiredSha, Array.Empty<string>(), retiredSha), "verified inactive candidate");
 Console.WriteLine("PASS: durable retirement record validation and active alias/hash guards");
+var recoveryRow = RetiredAssetJournal.Encode(retiredName, retiredSha);
+Require(RetiredAssetJournal.RecoveryCandidates(new[] { recoveryRow }).Count == 1, "restart retirement recovery");
+Require(RetiredAssetJournal.RecoveryCandidates(new[] { recoveryRow, retiredName.Replace(".jpg", ".png") + ":" + retiredSha }).Count == 0, "restart active alias");
+Require(RetiredAssetJournal.RecoveryCandidates(new[] { recoveryRow, "invalid" }).Count == 0, "restart malformed manifest");
+Require(RetiredAssetJournal.RecoveryCandidates(new[] { recoveryRow, recoveryRow }).Count == 0, "restart duplicated journal");
+var leaseRoot = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+Directory.CreateDirectory(leaseRoot);
+try
+{
+    using (var first = WorkspaceLease.Acquire(leaseRoot))
+    {
+        Require(first != null, "first workspace lease");
+        using var contender = WorkspaceLease.Acquire(leaseRoot);
+        Require(contender == null, "exclusive workspace lease");
+    }
+    using var next = WorkspaceLease.Acquire(leaseRoot);
+    Require(next != null, "workspace lease reacquired");
+}
+finally { Directory.Delete(leaseRoot, true); }
+
 var history = new WorkspaceHistoryStack(new[] {
     new WorkspacePageState("p1"),
     new WorkspacePageState("p2"),

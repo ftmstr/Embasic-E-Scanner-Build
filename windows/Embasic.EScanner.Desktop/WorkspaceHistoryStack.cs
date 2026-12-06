@@ -181,9 +181,55 @@ internal static class RetiredAssetJournal
         return row;
     }
 
+    internal static IReadOnlyDictionary<string, string> RecoveryCandidates(IEnumerable<string> manifest)
+    {
+        var active = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var retired = new Dictionary<string, string>(StringComparer.Ordinal);
+        var identities = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var row in manifest.Where(row => !string.IsNullOrWhiteSpace(row)))
+        {
+            if (row.StartsWith(Prefix, StringComparison.Ordinal))
+            {
+                if (!TryParse(row, out var name, out var sha) || !identities.Add(Path.GetFileNameWithoutExtension(name)))
+                    return new Dictionary<string, string>();
+                retired.Add(name, sha);
+            }
+            else
+            {
+                var fields = row.Split(':');
+                if (fields.Length is not (2 or 3 or 4) ||
+                    !TryParse(Prefix + fields[0] + ":" + fields[1], out _, out _) ||
+                    !PageRotationRecipe.TryParse(fields.Length >= 3 ? fields[2] : null, out _) ||
+                    !PageQuadRecipe.TryParse(fields.Length == 4 ? fields[3] : null, out _))
+                    return new Dictionary<string, string>();
+                active.Add(fields[0]);
+            }
+        }
+        return retired.Where(pair => CanClean(pair.Key, pair.Value, active, pair.Value))
+            .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+    }
+
     internal static bool CanClean(string name, string sha, IEnumerable<string> activeNames, string? actualSha) =>
         TryParse(Prefix + name + ":" + sha, out _, out _) &&
         !activeNames.Any(active => string.Equals(Path.GetFileNameWithoutExtension(active),
             Path.GetFileNameWithoutExtension(name), StringComparison.OrdinalIgnoreCase)) &&
         actualSha == sha;
+}
+
+
+internal static class WorkspaceLease
+{
+    internal static FileStream? Acquire(string root)
+    {
+        try
+        {
+            if ((File.GetAttributes(root) & System.IO.FileAttributes.ReparsePoint) != 0) return null;
+            var path = Path.Combine(root, "workspace.lock");
+            if (File.Exists(path) && (File.GetAttributes(path) & System.IO.FileAttributes.ReparsePoint) != 0)
+                return null;
+            return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        }
+        catch (IOException) { return null; }
+        catch (UnauthorizedAccessException) { return null; }
+    }
 }

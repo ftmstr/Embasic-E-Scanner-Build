@@ -79,6 +79,7 @@ class MainActivity : Activity() {
         val quad: PageQuadRecipe = PageQuadRecipe.FULL
     )
 
+    private var workspaceLease: WorkspaceLease? = null
     private val pages = mutableStateListOf<ScanPage>()
     private var history = WorkspaceHistoryStack(emptyList())
     // Only session-owned removed pages are retained, never arbitrary private files.
@@ -111,6 +112,7 @@ class MainActivity : Activity() {
                 } catch (_: Exception) { /* keep record and retry */ }
             }
             runOnUiThread {
+                if (isDestroyed || isFinishing) return@runOnUiThread
                 cleanupInFlight.removeAll(pending.keys)
                 removed.forEach { retiredPages.remove(it) }
                 // A later manifest save drops completed rows. A crash leaves harmless
@@ -179,6 +181,12 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        workspaceLease = WorkspaceLease.acquire(assets.toPath())
+        if (workspaceLease == null) {
+            android.widget.Toast.makeText(this, "Çalışma alanı başka bir oturumda açık.", android.widget.Toast.LENGTH_LONG).show()
+            finish()
+            return
+        }
         uiPrefs = UiPreferencesState.decode(preferences.getString("ui_prefs_v1", null))
         status = AppStrings.get(StringKey.STATUS_LOADING, uiPrefs.language)
         window.statusBarColor = Color.rgb(15, 23, 42)
@@ -367,7 +375,16 @@ class MainActivity : Activity() {
             val restoredIds = mutableSetOf<String>()
             var invalid = 0
             val savedOrder = preferences.getString("order", "").orEmpty()
-            val recoveryRecords = savedOrder.lineSequence().mapNotNull(RetiredAssetJournal::parse).toList()
+            val recoveryRecords = RetiredAssetJournal.recoveryCandidates(savedOrder).toMutableMap()
+            for ((name, sha) in recoveryRecords.toMap()) {
+                val file = File(assets, name)
+                try {
+                    val noLinks = java.nio.file.LinkOption.NOFOLLOW_LINKS
+                    if (Files.notExists(file.toPath(), noLinks) ||
+                        (Files.isRegularFile(file.toPath(), noLinks) && file.length() in 1..MAX_BYTES &&
+                         digestFile(file) == sha && file.delete())) recoveryRecords.remove(name)
+                } catch (_: Exception) { /* preserve record for retry */ }
+            }
             for (entry in savedOrder.lines()) {
                 if (entry.startsWith(RetiredAssetJournal.PREFIX)) continue
                 // Empty new workspaces are not corrupt manifest entries.
@@ -396,6 +413,7 @@ class MainActivity : Activity() {
                 } catch (_: Exception) { invalid++ }
             }
             runOnUiThread {
+                if (isDestroyed || isFinishing) return@runOnUiThread
                 pages.addAll(restored)
                 recoveryRecords.forEach { (name, sha) -> recoveredRetirements[name] = sha }
                 resetHistory()
@@ -463,6 +481,7 @@ class MainActivity : Activity() {
     @Deprecated("Platform document picker result; Android SDK Activity contract.")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (workspaceLease == null || isDestroyed || isFinishing) return
         if (requestCode == REQUEST_JPEG || requestCode == REQUEST_PNG) {
             val chosenId = pendingImagePageId
             pendingImagePageId = null // cancellation or process death fails closed
@@ -498,6 +517,7 @@ class MainActivity : Activity() {
                         catch (_: Exception) { refused++ }
                     }
                     runOnUiThread {
+                        if (isDestroyed || isFinishing) return@runOnUiThread
                         pages.addAll(imported)
                         if (imported.isNotEmpty()) resetHistory()
                         persistOrder()
@@ -554,6 +574,7 @@ class MainActivity : Activity() {
                         }
                     }
                     runOnUiThread {
+                        if (isDestroyed || isFinishing) return@runOnUiThread
                         status = if (cleanupFailed)
                             "$result Özel PDF geçici dosyası temizlenemedi."
                             else result
@@ -620,6 +641,7 @@ class MainActivity : Activity() {
                 }
             }
             runOnUiThread {
+                if (isDestroyed || isFinishing) return@runOnUiThread
                 status = if (cleanupFailed) "$result Görsel geçici dosyası temizlenemedi."
                          else result
                 busy = false
@@ -984,6 +1006,10 @@ class MainActivity : Activity() {
         joinToString("") { "%02x".format(it.toInt() and 255) }
 
     override fun onDestroy() {
+        // Queue release after all in-flight file operations; destroyed UI callbacks cannot write.
+        val lease = workspaceLease
+        workspaceLease = null
+        if (lease != null) io.execute { lease.close() }
         io.shutdown()
         super.onDestroy()
     }

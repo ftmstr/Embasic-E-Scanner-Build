@@ -160,8 +160,70 @@ internal object RetiredAssetJournal {
         return row
     }
 
+    // Every active row is considered, including rows omitted by the UI page budget.
+    // Ambiguous or malformed manifests preserve all retirement candidates.
+    fun recoveryCandidates(manifest: String): Map<String, String> {
+        val active = mutableSetOf<String>()
+        val retired = linkedMapOf<String, String>()
+        val identities = mutableSetOf<String>()
+        for (row in manifest.lineSequence().filter { it.isNotBlank() }) {
+            if (row.startsWith(PREFIX)) {
+                val (name, sha) = parse(row) ?: return emptyMap()
+                if (!identities.add(name.substringBefore('.').lowercase(java.util.Locale.ROOT))) return emptyMap()
+                retired[name] = sha
+            } else {
+                val fields = row.split(':')
+                if (fields.size !in 2..4 || !namePattern.matches(fields[0]) || !hashPattern.matches(fields[1]) ||
+                    PageRotationRecipe.parsePersisted(fields.getOrNull(2)) == null ||
+                    PageQuadRecipe.parse(fields.getOrNull(3)) == null) return emptyMap()
+                active.add(fields[0])
+            }
+        }
+        return retired.filter { (name, sha) -> canClean(name, sha, active, sha) }
+    }
+
     fun canClean(name: String, sha: String, activeNames: Set<String>, actualSha: String?): Boolean =
         parse("$PREFIX$name:$sha") != null &&
             activeNames.none { it.substringBefore('.').equals(name.substringBefore('.'), ignoreCase = true) } &&
             actualSha == sha
+}
+
+
+// A lock file remains in place across crashes; the OS releases its lock when the owner exits.
+internal class WorkspaceLease private constructor(
+    private val channel: java.nio.channels.FileChannel,
+    private val lock: java.nio.channels.FileLock,
+    private val identity: java.nio.file.Path
+) : AutoCloseable {
+    private var closed = false
+    override fun close() = synchronized(Companion) {
+        if (closed) return@synchronized
+        closed = true
+        try { lock.release() } finally {
+            try { channel.close() } finally { owners.remove(identity) }
+        }
+    }
+
+    companion object {
+        private val owners = mutableSetOf<java.nio.file.Path>()
+
+        @Synchronized
+        fun acquire(root: java.nio.file.Path): WorkspaceLease? {
+            if (!java.nio.file.Files.isDirectory(root, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return null
+            val identity = try { root.toRealPath() } catch (_: Exception) { return null }
+            if (identity in owners) return null
+            val channel = try {
+                java.nio.channels.FileChannel.open(identity.resolve("workspace.lock"),
+                    java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.WRITE,
+                    java.nio.file.LinkOption.NOFOLLOW_LINKS)
+            } catch (_: Exception) { return null }
+            return try {
+                val lock = channel.tryLock()
+                if (lock == null) { channel.close(); null } else {
+                    owners.add(identity)
+                    WorkspaceLease(channel, lock, identity)
+                }
+            } catch (_: Exception) { channel.close(); null }
+        }
+    }
 }
