@@ -93,35 +93,13 @@ class MainActivity : Activity() {
         retiredPages.keys.removeAll(pages.map { it.id }.toSet())
         val expired = retiredPages.filterKeys { it !in retained }
         if (expired.isEmpty()) return
-        // A durable manifest must exclude the expired assets before deletion.
+        // Preserve durable retirement rows; release only in-memory thumbnails.
         if (!persistOrder(durable = true)) return
-        val active = pages.map { it.file.name }.toSet()
-        val pending = expired.filterKeys { cleanupInFlight.add(it) }
-        if (pending.isEmpty()) return
-        io.execute {
-            val removed = mutableSetOf<String>()
-            for ((id, page) in pending) {
-                val path = page.file.toPath()
-                try {
-                    val noLinks = java.nio.file.LinkOption.NOFOLLOW_LINKS
-                    if (!Files.exists(path, noLinks) ||
-                        (Files.isDirectory(assets.toPath(), noLinks) &&
-                         Files.isRegularFile(path, noLinks) &&
-                         page.file.length() in 1..MAX_BYTES &&
-                         RetiredAssetJournal.canClean(page.file.name, page.sha256, active, digestFile(page.file)) &&
-                         page.file.delete())) removed.add(id)
-                } catch (_: Exception) { /* keep record and retry */ }
-            }
-            runOnUiThread {
-                if (isDestroyed || isFinishing) return@runOnUiThread
-                cleanupInFlight.removeAll(pending.keys)
-                removed.forEach { retiredPages.remove(it) }
-                // A later manifest save drops completed rows. A crash leaves harmless
-                // records for absent files, never an unjournaled live file deletion.
-            }
+        for ((id, page) in expired) {
+            recoveredRetirements[page.file.name] = page.sha256
+            retiredPages.remove(id)
         }
     }
-    private val cleanupInFlight = mutableSetOf<String>()
     private var canUndo by mutableStateOf(false)
     private var canRedo by mutableStateOf(false)
 
@@ -388,7 +366,7 @@ class MainActivity : Activity() {
             val restoredIds = mutableSetOf<String>()
             var invalid = 0
             val savedOrder = preferences.getString("order", "").orEmpty()
-            val recoveryRecords = RetiredAssetJournal.recover(assets.toPath(), savedOrder, MAX_BYTES)
+            val recoveryRecords = RetiredAssetJournal.deferRecovery(savedOrder)
             for (entry in savedOrder.lines()) {
                 if (entry.startsWith(RetiredAssetJournal.PREFIX)) continue
                 // Empty new workspaces are not corrupt manifest entries.

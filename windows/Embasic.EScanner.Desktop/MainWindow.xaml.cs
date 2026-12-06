@@ -27,32 +27,17 @@ public sealed partial class MainWindow : Window
 
 
     // Call only after successful atomic manifest replacement.
-    private async Task PruneRetiredPagesAsync()
+    private Task PruneRetiredPagesAsync()
     {
         var active = _pages.Select(p => p.FileName).ToHashSet(StringComparer.Ordinal);
         foreach (var key in active) _retiredPages.Remove(key);
         var retained = _history.RetainedPageIds();
         foreach (var key in _retiredPages.Keys.Where(key => !retained.Contains(key)).ToArray())
         {
-            try
-            {
-                var path = Path.Combine(_privateRoot, key);
-                if (File.Exists(path))
-                {
-                    if ((File.GetAttributes(_privateRoot) & System.IO.FileAttributes.ReparsePoint) != 0 ||
-                        (File.GetAttributes(path) & (System.IO.FileAttributes.ReparsePoint | System.IO.FileAttributes.Directory)) != 0 ||
-                        new FileInfo(path).Length is <= 0 or > MaxBytes) continue;
-                    using var source = File.OpenRead(path);
-                    var hash = Convert.ToHexStringLower(await SHA256.HashDataAsync(source));
-                    if (!RetiredAssetJournal.CanClean(key, _retiredPages[key].Sha256, active, hash)) continue;
-                    source.Dispose();
-                    File.Delete(path);
-                }
-                _retiredPages.Remove(key);
-            }
-            catch (IOException) { /* retry after next successful save */ }
-            catch (UnauthorizedAccessException) { /* preserve asset on denied cleanup */ }
+            _recoveredRetirements[key] = _retiredPages[key].Sha256;
+            _retiredPages.Remove(key);
         }
+        return Task.CompletedTask;
     }
 
     private IEnumerable<WorkspacePageState> EditStates() => _pages.Select(p =>
@@ -283,7 +268,7 @@ public sealed partial class MainWindow : Window
                 }
                 // Do not carry ambiguous/active-alias journal records into a later rewritten manifest.
                 _recoveredRetirements.Clear();
-                var pending = await Task.Run(() => RetiredAssetJournal.Recover(_privateRoot, manifest, MaxBytes));
+                var pending = RetiredAssetJournal.DeferRecovery(manifest);
                 foreach (var candidate in pending) _recoveredRetirements[candidate.Key] = candidate.Value;
             }
             ResetHistory();

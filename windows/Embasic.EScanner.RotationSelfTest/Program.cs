@@ -31,15 +31,18 @@ static void ExerciseRecovery()
         foreach (var i in new[] { 1, 2, 3, 4 }) File.WriteAllBytes(Path.Combine(root, Name(i)), bytes);
         File.WriteAllBytes(Path.Combine(root, Name(3)), new byte[] { 9 });
         var manifest = new[] { Row(1), Row(2), Row(3), Row(5), Name(2).Replace(".jpg", ".png") + ":" + sha };
-        Require(RetiredAssetJournal.Recover(root, manifest.Append("broken"), 64).Count == 0, "malformed manifest blocks cleanup");
+        Require(RetiredAssetJournal.DeferRecovery(manifest.Append("broken")).Count == 0, "malformed manifest blocks cleanup");
         Require(File.Exists(Path.Combine(root, Name(1))), "malformed manifest preserved bytes");
-        var pending = RetiredAssetJournal.Recover(root, manifest, 64);
-        Require(!File.Exists(Path.Combine(root, Name(1))), "verified retired file removed");
+        var pending = RetiredAssetJournal.DeferRecovery(manifest);
+        Require(File.ReadAllBytes(Path.Combine(root, Name(1))).SequenceEqual(bytes), "verified retired file retained");
         Require(File.ReadAllBytes(Path.Combine(root, Name(2))).SequenceEqual(bytes), "active alias original preserved");
         Require(File.ReadAllBytes(Path.Combine(root, Name(3))).SequenceEqual(new byte[] { 9 }), "changed hash preserved");
         Require(File.ReadAllBytes(Path.Combine(root, Name(4))).SequenceEqual(bytes), "unlisted original preserved");
-        Require(pending.Keys.SequenceEqual(new[] { Name(3) }), "missing file completed, mismatch pending");
-        Require(RetiredAssetJournal.Recover(root, manifest, 64).Keys.SequenceEqual(pending.Keys), "crash replay idempotent");
+        Require(pending.Keys.Order().SequenceEqual(new[] { Name(1), Name(3), Name(5) }), "all inactive records retained including absent");
+        File.Move(Path.Combine(root, Name(1)), Path.Combine(root, "external-original.jpg"));
+        File.WriteAllBytes(Path.Combine(root, Name(1)), new byte[] { 9, 8 });
+        Require(RetiredAssetJournal.DeferRecovery(manifest).Keys.Order().SequenceEqual(pending.Keys.Order()), "crash replay idempotent");
+        Require(File.ReadAllBytes(Path.Combine(root, "external-original.jpg")).SequenceEqual(bytes) && File.ReadAllBytes(Path.Combine(root, Name(1))).SequenceEqual(new byte[] { 9, 8 }), "external rename and replacement preserved");
         Console.WriteLine("PASS: actual retired asset filesystem recovery, preservation and crash replay");
     }
     finally { Directory.Delete(root, true); }
@@ -63,9 +66,9 @@ static void ExerciseRecoveryBoundaries()
         File.WriteAllBytes(Path.Combine(root, Name(3)), bytes);
         File.WriteAllBytes(Path.Combine(root, Name(4)), new byte[] { 4, 3, 2, 1 });
         var manifest = new[] { Row(1, oversized), Row(2, Array.Empty<byte>()), Row(3, bytes), Row(4, bytes) };
-        var pending = RetiredAssetJournal.Recover(root, manifest, 64);
-        Require(pending.Keys.Order().SequenceEqual(new[] { Name(1), Name(2), Name(4) }), "oversize empty and modified files retained");
-        Require(!File.Exists(Path.Combine(root, Name(3))), "valid file deleted");
+        var pending = RetiredAssetJournal.DeferRecovery(manifest);
+        Require(pending.Keys.Order().SequenceEqual(new[] { Name(1), Name(2), Name(3), Name(4) }), "oversize empty and modified files retained");
+        Require(File.ReadAllBytes(Path.Combine(root, Name(3))).SequenceEqual(bytes), "valid file deferred");
         Require(File.ReadAllBytes(Path.Combine(root, Name(4))).SequenceEqual(new byte[] { 4, 3, 2, 1 }), "modified bytes preserved");
         var link = Path.Combine(root, Name(5));
         var alias = Path.Combine(parent, "alias");
@@ -79,12 +82,12 @@ static void ExerciseRecoveryBoundaries()
             Console.WriteLine("SKIP: Windows symlink fixture creation unavailable");
             return;
         }
-        Require(RetiredAssetJournal.Recover(root, new[] { Row(5, bytes) }, 64).ContainsKey(Name(5)), "symlink retained");
+        Require(RetiredAssetJournal.DeferRecovery(new[] { Row(5, bytes) }).ContainsKey(Name(5)), "symlink retained");
         File.WriteAllBytes(Path.Combine(root, Name(6)), bytes);
-        Require(RetiredAssetJournal.Recover(alias, new[] { Row(6, bytes) }, 64).ContainsKey(Name(6)), "linked root rejected");
+        Require(RetiredAssetJournal.DeferRecovery(new[] { Row(6, bytes) }).ContainsKey(Name(6)), "linked root rejected");
         Require(File.Exists(Path.Combine(root, Name(6))), "linked root original preserved");
         Require(File.ReadAllBytes(original).SequenceEqual(bytes) && File.GetAttributes(link).HasFlag(FileAttributes.ReparsePoint), "link and target preserved");
-        Console.WriteLine("PASS: real recovery symlink, linked root, size and changed bytes boundaries");
+        Console.WriteLine("PASS: real deferred recovery symlink, linked root, size and changed bytes preservation");
     }
     finally { Directory.Delete(parent, true); }
 }

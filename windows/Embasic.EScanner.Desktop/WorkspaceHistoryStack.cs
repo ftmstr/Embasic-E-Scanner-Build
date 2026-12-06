@@ -209,57 +209,10 @@ internal static class RetiredAssetJournal
             .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
     }
 
-    // Caller holds the exclusive workspace lease throughout this operation.
-    internal static Dictionary<string, string> Recover(string root, IEnumerable<string> manifest, long maxBytes)
-    {
-        var pending = RecoveryCandidates(manifest).ToDictionary(pair => pair.Key, pair => pair.Value);
-        try
-        {
-            var rootAttributes = File.GetAttributes(root);
-            if ((rootAttributes & System.IO.FileAttributes.ReparsePoint) != 0 ||
-                (rootAttributes & System.IO.FileAttributes.Directory) == 0) return pending;
-        }
-        catch (IOException) { return pending; }
-        catch (UnauthorizedAccessException) { return pending; }
-        foreach (var candidate in pending.ToArray())
-        {
-            var path = Path.Combine(root, candidate.Key);
-            try
-            {
-                var attributes = File.GetAttributes(path);
-                var before = new FileInfo(path);
-                if ((attributes & (System.IO.FileAttributes.ReparsePoint | System.IO.FileAttributes.Directory)) != 0 ||
-                    before.Length is <= 0 || before.Length > maxBytes) continue;
-                long length = before.Length;
-                var modified = before.LastWriteTimeUtc;
-                var created = before.CreationTimeUtc;
-                using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
-                using (var digest = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256))
-                {
-                    var buffer = new byte[8192];
-                    long total = 0;
-                    int count;
-                    while ((count = stream.Read(buffer, 0, buffer.Length)) > 0)
-                    {
-                        if (count > maxBytes - total || count > length - total) break;
-                        total += count;
-                        digest.AppendData(buffer, 0, count);
-                    }
-                    if (count != 0 || total != length ||
-                        Convert.ToHexString(digest.GetHashAndReset()).ToLowerInvariant() != candidate.Value) continue;
-                }
-                var after = new FileInfo(path);
-                if ((after.Attributes & (System.IO.FileAttributes.ReparsePoint | System.IO.FileAttributes.Directory)) != 0 ||
-                    after.Length != length || after.LastWriteTimeUtc != modified || after.CreationTimeUtc != created) continue;
-                File.Delete(path);
-                pending.Remove(candidate.Key);
-            }
-            catch (FileNotFoundException) { if (!File.Exists(path)) pending.Remove(candidate.Key); }
-            catch (IOException) { /* retry on next startup */ }
-            catch (UnauthorizedAccessException) { /* preserve original */ }
-        }
-        return pending;
-    }
+    // Logical retirement only. A path-based check followed by deletion cannot
+    // exclude an uncooperative writer. Preserve even absent paths for replay.
+    internal static Dictionary<string, string> DeferRecovery(IEnumerable<string> manifest) =>
+        RecoveryCandidates(manifest).ToDictionary(pair => pair.Key, pair => pair.Value);
 
     internal static bool CanClean(string name, string sha, IEnumerable<string> activeNames, string? actualSha) =>
         TryParse(Prefix + name + ":" + sha, out _, out _) &&
