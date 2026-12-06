@@ -225,16 +225,33 @@ internal class WorkspaceLease private constructor(
     private val identity: java.nio.file.Path
 ) : AutoCloseable {
     private var closed = false
+    fun markDraining() = synchronized(Companion) {
+        if (!closed) draining.add(identity)
+        Unit
+    }
     override fun close() = synchronized(Companion) {
         if (closed) return@synchronized
         closed = true
         try { lock.release() } finally {
-            try { channel.close() } finally { owners.remove(identity) }
+            try { channel.close() } finally { draining.remove(identity); owners.remove(identity) }
         }
     }
 
     companion object {
         private val owners = mutableSetOf<java.nio.file.Path>()
+        private val draining = mutableSetOf<java.nio.file.Path>()
+
+        @Synchronized
+        fun isDraining(root: java.nio.file.Path): Boolean {
+            val identity = try { root.toRealPath() } catch (_: Exception) { return false }
+            return identity in draining
+        }
+
+        @Synchronized
+        fun acquireForHandoff(root: java.nio.file.Path): Pair<WorkspaceLease?, Boolean> {
+            val lease = acquire(root)
+            return lease to (lease == null && isDraining(root))
+        }
 
         @Synchronized
         fun acquire(root: java.nio.file.Path): WorkspaceLease? {

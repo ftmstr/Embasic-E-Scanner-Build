@@ -166,6 +166,58 @@ class WorkspaceHistoryStackTest {
         }
     }
 
+    @Test fun onlyDrainingOwnerAllowsRecreationRetry() {
+        val root = java.nio.file.Files.createTempDirectory("workspace-handoff")
+        try {
+            val old = checkNotNull(WorkspaceLease.acquire(root))
+            try {
+                assertEquals(null to false, WorkspaceLease.acquireForHandoff(root))
+                old.markDraining()
+                assertTrue(WorkspaceLease.isDraining(root))
+                assertEquals(null to true, WorkspaceLease.acquireForHandoff(root))
+            } finally { old.close() }
+            assertFalse(WorkspaceLease.isDraining(root))
+            val (acquired, retry) = WorkspaceLease.acquireForHandoff(root)
+            assertFalse(retry)
+            val next = checkNotNull(acquired)
+            try {
+                old.markDraining()
+                assertFalse(WorkspaceLease.isDraining(root))
+                assertEquals(null, WorkspaceLease.acquire(root))
+            } finally { next.close() }
+        } finally { root.toFile().deleteRecursively() }
+    }
+
+    @Test fun separateJvmKilledReleasesRealLeaseWithoutChangingOriginal() {
+        val root = java.nio.file.Files.createTempDirectory("workspace-child")
+        val original = root.resolve("original.jpg")
+        val bytes = byteArrayOf(1, 2, 3, 4)
+        java.nio.file.Files.write(original, bytes)
+        val classpath = listOf(WorkspaceLeaseChild::class.java, WorkspaceLease::class.java, kotlin.Unit::class.java)
+            .map { java.io.File(it.protectionDomain.codeSource.location.toURI()).path }.distinct()
+            .joinToString(java.io.File.pathSeparator)
+        val javaExe = java.io.File(System.getProperty("java.home"), "bin/java").path
+        val child = ProcessBuilder(javaExe, "-cp", classpath, WorkspaceLeaseChild::class.java.name, root.toString())
+            .redirectErrorStream(true).start()
+        try {
+            val deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(15)
+            while (!java.nio.file.Files.exists(root.resolve("child.ready")) && child.isAlive && System.nanoTime() < deadline)
+                Thread.sleep(20)
+            assertTrue("child must acquire production lease", java.nio.file.Files.exists(root.resolve("child.ready")))
+            assertEquals(null, WorkspaceLease.acquire(root))
+            assertFalse(WorkspaceLease.isDraining(root))
+            child.destroyForcibly()
+            assertTrue(child.waitFor(15, java.util.concurrent.TimeUnit.SECONDS))
+            checkNotNull(WorkspaceLease.acquire(root)).close()
+            assertTrue(bytes.contentEquals(java.nio.file.Files.readAllBytes(original)))
+            assertTrue(java.nio.file.Files.exists(root.resolve("workspace.lock")))
+        } finally {
+            child.destroyForcibly()
+            child.waitFor(15, java.util.concurrent.TimeUnit.SECONDS)
+            root.toFile().deleteRecursively()
+        }
+    }
+
     @Test fun multiDeleteCleansSelectionAndRedoClearsOnNewMutation() {
         val stack = WorkspaceHistoryStack(initial())
         stack.toggleSelection("p2")
@@ -179,5 +231,18 @@ class WorkspaceHistoryStackTest {
 
         stack.dragMove(2, 0)
         assertFalse(stack.canRedo)
+    }
+}
+
+
+// Standalone test-only entry point; no Gradle worker or Android runtime required.
+object WorkspaceLeaseChild {
+    @JvmStatic fun main(args: Array<String>) {
+        val root = java.nio.file.Paths.get(args.single())
+        val lease = checkNotNull(WorkspaceLease.acquire(root))
+        try {
+            java.nio.file.Files.createFile(root.resolve("child.ready"))
+            java.util.concurrent.CountDownLatch(1).await()
+        } finally { lease.close() }
     }
 }

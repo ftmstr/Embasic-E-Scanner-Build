@@ -80,6 +80,7 @@ class MainActivity : Activity() {
     )
 
     private var workspaceLease: WorkspaceLease? = null
+    private val handoffHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private val pages = mutableStateListOf<ScanPage>()
     private var history = WorkspaceHistoryStack(emptyList())
     // Only session-owned removed pages are retained, never arbitrary private files.
@@ -181,8 +182,20 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        workspaceLease = WorkspaceLease.acquire(assets.toPath())
+        openWorkspace(android.os.SystemClock.elapsedRealtime() + 10_000L)
+    }
+
+    private fun openWorkspace(deadline: Long) {
+        if (isDestroyed || isFinishing) return
+        val (lease, draining) = WorkspaceLease.acquireForHandoff(assets.toPath())
+        workspaceLease = lease
         if (workspaceLease == null) {
+            // Only a locally draining owner permits a bounded, nonblocking retry.
+            if (draining &&
+                android.os.SystemClock.elapsedRealtime() < deadline) {
+                handoffHandler.postDelayed({ openWorkspace(deadline) }, 50L)
+                return
+            }
             android.widget.Toast.makeText(this, "Çalışma alanı başka bir oturumda açık.", android.widget.Toast.LENGTH_LONG).show()
             finish()
             return
@@ -998,9 +1011,13 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         // Queue release after all in-flight file operations; destroyed UI callbacks cannot write.
+        handoffHandler.removeCallbacksAndMessages(null)
         val lease = workspaceLease
         workspaceLease = null
-        if (lease != null) io.execute { lease.close() }
+        if (lease != null) {
+            lease.markDraining()
+            io.execute { lease.close() }
+        }
         io.shutdown()
         super.onDestroy()
     }
