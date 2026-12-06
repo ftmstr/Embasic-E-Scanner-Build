@@ -238,3 +238,74 @@ internal static class WorkspaceLease
         catch (UnauthorizedAccessException) { return null; }
     }
 }
+
+// Advisory snapshot only: never grants cleanup permission. Logical bytes, not disk allocation.
+internal static class RetiredStorageInventory
+{
+    internal sealed record Result(Dictionary<string, int> Counts, long Bytes, int Omitted)
+    {
+        internal bool Warning => Bytes >= 256L * 1024 * 1024 || Omitted > 0 ||
+            Counts.Any(pair => pair.Key != "match" && pair.Value > 0);
+        internal string Summary => $"Emekli dosyalar: {Bytes} B (gözlenen); " +
+            string.Join(", ", Counts.Select(pair => $"{pair.Key}={pair.Value}")) +
+            $"; taranmadı={Omitted}; " + (Warning ? "Depolama kontrolü gerekli; silme yok" : "Silme yok");
+    }
+
+    internal static Result Inspect(string root, IEnumerable<string> manifest)
+    {
+        var rows = manifest.ToArray();
+        var candidates = RetiredAssetJournal.DeferRecovery(rows);
+        var counts = new Dictionary<string, int>();
+        long bytes = 0, budget = 128L * 1024 * 1024;
+        bool safeRoot = true;
+        try
+        {
+            for (DirectoryInfo? dir = new(Path.GetFullPath(root)); dir != null; dir = dir.Parent)
+                if (!dir.Exists || dir.Attributes.HasFlag(FileAttributes.ReparsePoint)) { safeRoot = false; break; }
+        }
+        catch (Exception) { safeRoot = false; }
+        foreach (var (name, sha) in candidates.Take(512))
+        {
+            string state = "unknown";
+            if (safeRoot) try
+            {
+                var path = Path.Combine(root, name);
+                var attr = File.GetAttributes(path);
+                if (attr.HasFlag(FileAttributes.ReparsePoint)) state = "linked";
+                else if ((attr & (FileAttributes.Directory | FileAttributes.Device)) == 0)
+                {
+                    var before = new FileInfo(path);
+                    long size = before.Length;
+                    var modified = before.LastWriteTimeUtc;
+                    bytes = checked(bytes + size);
+                    if (size > 0 && size <= Math.Min(64L * 1024 * 1024, budget))
+                    {
+                        budget -= size;
+                        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+                        using var digest = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
+                        var buffer = new byte[8192];
+                        long remaining = size;
+                        while (remaining > 0)
+                        {
+                            int n = stream.Read(buffer, 0, (int)Math.Min(remaining, buffer.Length));
+                            if (n == 0) break;
+                            remaining -= n;
+                            digest.AppendData(buffer, 0, n);
+                        }
+                        var after = new FileInfo(path);
+                        if (remaining == 0 && stream.Length == size && after.Length == size &&
+                            after.LastWriteTimeUtc == modified && !after.Attributes.HasFlag(FileAttributes.ReparsePoint))
+                            state = Convert.ToHexString(digest.GetHashAndReset()).Equals(sha, StringComparison.OrdinalIgnoreCase) ? "match" : "changed";
+                    }
+                }
+            }
+            catch (FileNotFoundException) { state = "missing"; }
+            catch (DirectoryNotFoundException) { state = "missing"; }
+            catch (Exception) { state = "unknown"; }
+            counts[state] = counts.GetValueOrDefault(state) + 1;
+        }
+        int omitted = Math.Max(0, candidates.Count - 512) +
+            (candidates.Count == 0 && rows.Any(row => row.StartsWith(RetiredAssetJournal.Prefix, StringComparison.Ordinal)) ? 1 : 0);
+        return new Result(counts, bytes, omitted);
+    }
+}

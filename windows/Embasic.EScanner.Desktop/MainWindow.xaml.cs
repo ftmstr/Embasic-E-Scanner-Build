@@ -232,6 +232,7 @@ public sealed partial class MainWindow : Window
         SetBusy(true, "Yerel sayfalar doğrulanıyor…");
         try
         {
+            string inventoryStatus = "";
             if (File.Exists(ManifestPath))
             {
                 var restoredIds = _pages.Select(p => Path.GetFileNameWithoutExtension(p.FileName))
@@ -269,12 +270,14 @@ public sealed partial class MainWindow : Window
                 // Do not carry ambiguous/active-alias journal records into a later rewritten manifest.
                 _recoveredRetirements.Clear();
                 var pending = RetiredAssetJournal.DeferRecovery(manifest);
+                var inventory = await Task.Run(() => RetiredStorageInventory.Inspect(_privateRoot, manifest));
+                if (inventory.Counts.Count > 0 || inventory.Omitted > 0) inventoryStatus = " · " + inventory.Summary;
                 foreach (var candidate in pending) _recoveredRetirements[candidate.Key] = candidate.Value;
             }
             ResetHistory();
             _workspaceRestored = true;
             await RenderPagesAsync();
-            StatusText.Text = $"{_pages.Count} sayfa hazır (yerel çalışma alanı).";
+            StatusText.Text = $"{_pages.Count} sayfa hazır (yerel çalışma alanı)." + inventoryStatus;
         }
         catch (Exception e) { StatusText.Text = "Çalışma alanı okunamadı: " + e.GetType().Name; }
         finally { SetBusy(false); }

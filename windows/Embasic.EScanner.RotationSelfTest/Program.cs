@@ -34,6 +34,11 @@ static void ExerciseRecovery()
         Require(RetiredAssetJournal.DeferRecovery(manifest.Append("broken")).Count == 0, "malformed manifest blocks cleanup");
         Require(File.Exists(Path.Combine(root, Name(1))), "malformed manifest preserved bytes");
         var pending = RetiredAssetJournal.DeferRecovery(manifest);
+        var inventory = RetiredStorageInventory.Inspect(root, manifest);
+        Require(inventory.Counts.GetValueOrDefault("match") == 1 &&
+            inventory.Counts.GetValueOrDefault("changed") == 1 &&
+            inventory.Counts.GetValueOrDefault("missing") == 1 &&
+            inventory.Bytes == 5 && inventory.Warning, "read-only retirement inventory classifications");
         Require(File.ReadAllBytes(Path.Combine(root, Name(1))).SequenceEqual(bytes), "verified retired file retained");
         Require(File.ReadAllBytes(Path.Combine(root, Name(2))).SequenceEqual(bytes), "active alias original preserved");
         Require(File.ReadAllBytes(Path.Combine(root, Name(3))).SequenceEqual(new byte[] { 9 }), "changed hash preserved");
@@ -67,6 +72,14 @@ static void ExerciseRecoveryBoundaries()
         File.WriteAllBytes(Path.Combine(root, Name(4)), new byte[] { 4, 3, 2, 1 });
         var manifest = new[] { Row(1, oversized), Row(2, Array.Empty<byte>()), Row(3, bytes), Row(4, bytes) };
         var pending = RetiredAssetJournal.DeferRecovery(manifest);
+        using (var large = File.Create(Path.Combine(root, Name(7)))) large.SetLength(256L * 1024 * 1024);
+        var capacity = RetiredStorageInventory.Inspect(root, new[] { Row(7, bytes) });
+        Require(capacity.Bytes == 256L * 1024 * 1024 && capacity.Warning &&
+            capacity.Counts.GetValueOrDefault("unknown") == 1, "oversize capacity warning without hashing");
+        Require(new FileInfo(Path.Combine(root, Name(7))).Length == capacity.Bytes, "oversize original preserved");
+        Require(RetiredStorageInventory.Inspect(root, Enumerable.Range(100, 513).Select(i => Row(i, bytes))).Omitted == 1,
+            "inventory entry budget");
+        Console.WriteLine("PASS: read-only retirement inventory classifications and bounded capacity warning");
         Require(pending.Keys.Order().SequenceEqual(new[] { Name(1), Name(2), Name(3), Name(4) }), "oversize empty and modified files retained");
         Require(File.ReadAllBytes(Path.Combine(root, Name(3))).SequenceEqual(bytes), "valid file deferred");
         Require(File.ReadAllBytes(Path.Combine(root, Name(4))).SequenceEqual(new byte[] { 4, 3, 2, 1 }), "modified bytes preserved");
@@ -83,6 +96,10 @@ static void ExerciseRecoveryBoundaries()
             return;
         }
         Require(RetiredAssetJournal.DeferRecovery(new[] { Row(5, bytes) }).ContainsKey(Name(5)), "symlink retained");
+        Require(RetiredStorageInventory.Inspect(root, new[] { Row(5, bytes) }).Counts.GetValueOrDefault("linked") == 1,
+            "read-only inventory rejects link");
+        Require(RetiredStorageInventory.Inspect(alias, new[] { Row(3, bytes) }).Counts.GetValueOrDefault("unknown") == 1,
+            "read-only inventory rejects linked root");
         File.WriteAllBytes(Path.Combine(root, Name(6)), bytes);
         Require(RetiredAssetJournal.DeferRecovery(new[] { Row(6, bytes) }).ContainsKey(Name(6)), "linked root rejected");
         Require(File.Exists(Path.Combine(root, Name(6))), "linked root original preserved");

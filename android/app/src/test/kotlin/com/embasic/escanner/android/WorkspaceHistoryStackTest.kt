@@ -6,6 +6,35 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WorkspaceHistoryStackTest {
+    @Test fun readOnlyRetirementInventoryDistinguishesActualFiles() {
+        val root = java.nio.file.Files.createTempDirectory("retired-inventory")
+        try {
+            val bytes = byteArrayOf(1, 2, 3, 4)
+            val sha = java.security.MessageDigest.getInstance("SHA-256").digest(bytes)
+                .joinToString("") { "%02x".format(it) }
+            fun name(i: Int) = "00000000-0000-0000-0000-${i.toString().padStart(12, '0')}.jpg"
+            fun row(i: Int) = RetiredAssetJournal.encode(name(i), sha)
+            java.nio.file.Files.write(root.resolve(name(1)), bytes)
+            java.nio.file.Files.write(root.resolve(name(2)), byteArrayOf(9))
+            java.nio.file.Files.createSymbolicLink(root.resolve(name(4)), root.resolve(name(1)))
+            val manifest = (1..4).joinToString("\n") { row(it) }
+            val result = RetiredStorageInventory.inspect(root, manifest)
+            assertEquals(mapOf("match" to 1, "changed" to 1, "missing" to 1, "linked" to 1), result.counts)
+            assertEquals(5L, result.bytes)
+            assertTrue(result.warning)
+            assertTrue(java.nio.file.Files.readAllBytes(root.resolve(name(1))).contentEquals(bytes))
+            assertTrue(java.nio.file.Files.isSymbolicLink(root.resolve(name(4))))
+            assertTrue(RetiredStorageInventory.inspect(root, "$manifest\nbroken").warning)
+            java.io.RandomAccessFile(root.resolve(name(5)).toFile(), "rw").use { it.setLength(256L * 1024 * 1024) }
+            val capacity = RetiredStorageInventory.inspect(root, row(5))
+            assertEquals(256L * 1024 * 1024, capacity.bytes)
+            assertEquals(mapOf("unknown" to 1), capacity.counts)
+            assertTrue(capacity.warning)
+            assertEquals(capacity.bytes, java.nio.file.Files.size(root.resolve(name(5))))
+            assertEquals(1, RetiredStorageInventory.inspect(root, (100..612).joinToString("\n") { row(it) }).omitted)
+        } finally { root.toFile().deleteRecursively() }
+    }
+
     private fun initial() = listOf(
         WorkspacePageState("p1"),
         WorkspacePageState("p2"),

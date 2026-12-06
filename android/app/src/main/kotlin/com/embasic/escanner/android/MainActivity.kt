@@ -367,6 +367,7 @@ class MainActivity : Activity() {
             var invalid = 0
             val savedOrder = preferences.getString("order", "").orEmpty()
             val recoveryRecords = RetiredAssetJournal.deferRecovery(savedOrder)
+            val retiredInventory = RetiredStorageInventory.inspect(assets.toPath(), savedOrder)
             for (entry in savedOrder.lines()) {
                 if (entry.startsWith(RetiredAssetJournal.PREFIX)) continue
                 // Empty new workspaces are not corrupt manifest entries.
@@ -418,7 +419,8 @@ class MainActivity : Activity() {
                         "${imageRecovery.removed} eski görsel geçici dosyası temizlendi"
                     else -> ""
                 }
-                status = listOf(workspaceStatus, cleanupStatus, imageCleanupStatus)
+                status = listOf(workspaceStatus, cleanupStatus, imageCleanupStatus,
+                    if (retiredInventory.counts.isNotEmpty() || retiredInventory.omitted > 0) retiredInventory.summary() else "")
                     .filter { it.isNotEmpty() }.joinToString(" · ")
             }
         }

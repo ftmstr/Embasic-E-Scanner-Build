@@ -248,3 +248,69 @@ internal class WorkspaceLease private constructor(
         }
     }
 }
+
+// Advisory snapshot only: never grants cleanup permission. Logical bytes, not disk allocation.
+internal object RetiredStorageInventory {
+    data class Result(val counts: Map<String, Int>, val bytes: Long, val omitted: Int) {
+        val warning get() = bytes >= 256L * 1024 * 1024 || omitted > 0 ||
+            counts.any { (key, value) -> key != "match" && value > 0 }
+        fun summary() = "Emekli dosyalar: $bytes B (gözlenen); " +
+            counts.entries.joinToString(", ") { "${it.key}=${it.value}" } +
+            "; taranmadı=$omitted; " + if (warning) "Depolama kontrolü gerekli; silme yok" else "Silme yok"
+    }
+
+    fun inspect(root: java.nio.file.Path, manifest: String): Result {
+        val candidates = RetiredAssetJournal.deferRecovery(manifest)
+        val counts = linkedMapOf<String, Int>()
+        var bytes = 0L
+        var budget = 128L * 1024 * 1024
+        val noFollow = java.nio.file.LinkOption.NOFOLLOW_LINKS
+        fun attrs(path: java.nio.file.Path) = java.nio.file.Files.readAttributes(
+            path, java.nio.file.attribute.BasicFileAttributes::class.java, noFollow)
+        val safeRoot = try {
+            generateSequence(root.toAbsolutePath().normalize()) { it.parent }
+                .all { attrs(it).isDirectory && !attrs(it).isSymbolicLink }
+        } catch (_: Exception) { false }
+        for ((name, sha) in candidates.entries.take(512)) {
+            var state = "unknown"
+            if (safeRoot) try {
+                val path = root.resolve(name)
+                val before = attrs(path)
+                state = when {
+                    before.isSymbolicLink -> "linked"
+                    !before.isRegularFile -> "unknown"
+                    else -> {
+                        bytes += before.size()
+                        if (before.size() !in 1..minOf(64L * 1024 * 1024, budget)) "unknown"
+                        else {
+                            budget -= before.size()
+                            val digest = java.security.MessageDigest.getInstance("SHA-256")
+                            var remaining = before.size()
+                            java.nio.file.Files.newByteChannel(path, setOf(java.nio.file.StandardOpenOption.READ, noFollow)).use { channel ->
+                                val buffer = java.nio.ByteBuffer.allocate(8192)
+                                while (remaining > 0) {
+                                    buffer.clear()
+                                    buffer.limit(minOf(remaining, buffer.capacity().toLong()).toInt())
+                                    val n = channel.read(buffer)
+                                    if (n <= 0) break
+                                    remaining -= n
+                                    digest.update(buffer.array(), 0, n)
+                                }
+                            }
+                            val after = attrs(path)
+                            if (remaining != 0L || !after.isRegularFile || before.size() != after.size() ||
+                                before.lastModifiedTime() != after.lastModifiedTime() || before.fileKey() != after.fileKey()) "unknown"
+                            else if (digest.digest().joinToString("") { "%02x".format(it) } == sha) "match" else "changed"
+                        }
+                    }
+                }
+            } catch (_: java.nio.file.NoSuchFileException) { state = "missing" }
+              catch (_: Exception) { state = "unknown" }
+            counts[state] = (counts[state] ?: 0) + 1
+        }
+        val known = candidates.size
+        val omitted = (known - 512).coerceAtLeast(0) +
+            if (known == 0 && manifest.lineSequence().any { it.startsWith(RetiredAssetJournal.PREFIX) }) 1 else 0
+        return Result(counts, bytes, omitted)
+    }
+}
