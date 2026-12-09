@@ -1130,4 +1130,12 @@ Require(heigBase.MandatoryProbes == 10 && heigBase.ProbesCollected == 0 && heigB
 Require(HardwareEvidenceIngestAndGateClosureContract.HasLogSecretOrPii("Authorization: Bearer leaked"), "pii secret scrub check");
 Console.WriteLine($"PASS: Windows REL-02 10-probe hardware evidence ingest & 11-gate closure ({heigRows} traces)");
 
+var localizedInventory = new RetiredStorageInventory.Result(new Dictionary<string, int> { ["changed"] = 2, ["linked"] = 1 }, 42, 3);
+Require(localizedInventory.LocalizedSummary(true).Contains("Değişmiş: 2") &&
+    localizedInventory.LocalizedSummary(true).Contains("Eksik: 0") &&
+    localizedInventory.LocalizedSummary(false).Contains("Linked: 1") &&
+    localizedInventory.LocalizedSummary(false).Contains("not scanned=3") &&
+    localizedInventory.LocalizedSummary(false).Contains("No deletion.") && localizedInventory.Warning,
+    "TUR074 bilingual inventory includes zero states");
+Console.WriteLine("PASS: TUR074 bilingual retirement inventory summary");
 return 0;

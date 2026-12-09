@@ -254,9 +254,16 @@ internal object RetiredStorageInventory {
     data class Result(val counts: Map<String, Int>, val bytes: Long, val omitted: Int) {
         val warning get() = bytes >= 256L * 1024 * 1024 || omitted > 0 ||
             counts.any { (key, value) -> key != "match" && value > 0 }
-        fun summary() = "Emekli dosyalar: $bytes B (gözlenen); " +
-            counts.entries.joinToString(", ") { "${it.key}=${it.value}" } +
-            "; taranmadı=$omitted; " + if (warning) "Depolama kontrolü gerekli; silme yok" else "Silme yok"
+        fun summary(tr: Boolean = true): String {
+            val labels = if (tr) listOf("Eşleşen SHA", "Değişmiş", "Eksik", "Bağlantı", "Belirsiz")
+                else listOf("Matching SHA", "Changed", "Missing", "Linked", "Unknown")
+            val keys = listOf("match", "changed", "missing", "linked", "unknown")
+            val detail = keys.zip(labels).joinToString(", ") { (key, label) -> "$label: ${counts[key] ?: 0}" }
+            return if (tr) "Emekli dosyalar: $bytes B (gözlenen mantıksal boyut); $detail; taranmadı=$omitted. " +
+                (if (warning) "Depolama kontrolü gerekli. " else "") + "Silme yok."
+            else "Retired files: $bytes B (observed logical size); $detail; not scanned=$omitted. " +
+                (if (warning) "Storage review required. " else "") + "No deletion."
+        }
     }
 
     fun inspect(root: java.nio.file.Path, manifest: String): Result {

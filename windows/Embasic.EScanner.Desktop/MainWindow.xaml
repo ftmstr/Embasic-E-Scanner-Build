@@ -36,8 +36,10 @@
         <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
             <StackPanel x:Name="PageStack" Spacing="10"/>
         </ScrollViewer>
-        <TextBlock Grid.Row="3" x:Name="StatusText" Margin="0,14,0,0"
-                   TextWrapping="Wrap"
-                   Text="Yerel çalışma alanı yükleniyor…"/>
+        <StackPanel Grid.Row="3" Spacing="4" Margin="0,14,0,0">
+            <TextBlock x:Name="StatusText" TextWrapping="Wrap" Text="Yerel çalışma alanı yükleniyor…"/>
+            <TextBlock x:Name="StorageInventoryText" TextWrapping="Wrap"/>
+            <Button x:Name="RefreshStorageButton" Content="Depolamayı yenile" Click="RefreshStorage_Click" IsEnabled="False"/>
+        </StackPanel>
     </Grid>
 </Window>

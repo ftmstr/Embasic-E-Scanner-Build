@@ -133,6 +133,40 @@ public sealed partial class MainWindow : Window
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "Embasic", "E-Scanner", "originals");
     private bool _busy;
+    private bool _closed;
+    private bool _storageStale = true;
+    private RetiredStorageInventory.Result? _storageSnapshot;
+
+    private void RenderStorageInventory()
+    {
+        if (_closed) return;
+        bool tr = _uiPrefs.Language == AppLanguage.Tr;
+        StorageInventoryText.Text = (_storageSnapshot?.LocalizedSummary(tr) ??
+            (tr ? "Depolama özeti henüz yok." : "No storage snapshot yet.")) +
+            (_storageStale ? (tr ? " Özet güncel olmayabilir." : " Snapshot may be stale.") : "");
+        RefreshStorageButton.Content = tr ? "Depolamayı yenile" : "Refresh storage";
+        RefreshStorageButton.IsEnabled = !_busy && _workspaceRestored;
+    }
+
+    private async void RefreshStorage_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy || !_workspaceRestored || _closed) return;
+        _storageStale = true;
+        SetBusy(true);
+        try
+        {
+            var result = await Task.Run(() =>
+            {
+                var manifest = File.Exists(ManifestPath) ? File.ReadAllLines(ManifestPath) : Array.Empty<string>();
+                return RetiredStorageInventory.Inspect(_privateRoot, manifest);
+            });
+            if (_closed) return;
+            _storageSnapshot = result;
+            _storageStale = false;
+        }
+        catch { _storageSnapshot = null; }
+        finally { if (!_closed) SetBusy(false); }
+    }
     private bool _workspaceRestored;
     private UiPreferencesState _uiPrefs = new();
     private const long MaxBytes = 64L * 1024L * 1024L;
@@ -141,6 +175,7 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        Closed += (_, _) => _closed = true;
         Directory.CreateDirectory(_privateRoot);
         if (_processLease != null || (_processLease = WorkspaceLease.Acquire(_privateRoot)) == null)
         {
@@ -187,6 +222,7 @@ public sealed partial class MainWindow : Window
     private void ApplyLocalizationAndTheme()
     {
         var lang = _uiPrefs.Language;
+        RenderStorageInventory();
         RootGrid.RequestedTheme = _uiPrefs.Theme switch
         {
             ThemePreference.Light => ElementTheme.Light,
@@ -232,7 +268,7 @@ public sealed partial class MainWindow : Window
         SetBusy(true, "Yerel sayfalar doğrulanıyor…");
         try
         {
-            string inventoryStatus = "";
+            _storageSnapshot = new RetiredStorageInventory.Result(new Dictionary<string, int>(), 0, 0);
             if (File.Exists(ManifestPath))
             {
                 var restoredIds = _pages.Select(p => Path.GetFileNameWithoutExtension(p.FileName))
@@ -271,13 +307,14 @@ public sealed partial class MainWindow : Window
                 _recoveredRetirements.Clear();
                 var pending = RetiredAssetJournal.DeferRecovery(manifest);
                 var inventory = await Task.Run(() => RetiredStorageInventory.Inspect(_privateRoot, manifest));
-                if (inventory.Counts.Count > 0 || inventory.Omitted > 0) inventoryStatus = " · " + inventory.Summary;
+                _storageSnapshot = inventory;
                 foreach (var candidate in pending) _recoveredRetirements[candidate.Key] = candidate.Value;
             }
             ResetHistory();
             _workspaceRestored = true;
+            _storageStale = false;
             await RenderPagesAsync();
-            StatusText.Text = $"{_pages.Count} sayfa hazır (yerel çalışma alanı)." + inventoryStatus;
+            StatusText.Text = $"{_pages.Count} sayfa hazır (yerel çalışma alanı).";
         }
         catch (Exception e) { StatusText.Text = "Çalışma alanı okunamadı: " + e.GetType().Name; }
         finally { SetBusy(false); }
@@ -715,6 +752,8 @@ public sealed partial class MainWindow : Window
                 p.FileName + ":" + p.Sha256 + ":" + p.RotationDegrees + ":" +
                 (p.Quad ?? PageQuadRecipe.Full).Encode()).Concat(rows), Encoding.UTF8);
             File.Move(stage, ManifestPath, true);
+            _storageStale = true;
+            RenderStorageInventory();
         }
         finally { if (File.Exists(stage)) File.Delete(stage); }
     }
@@ -722,6 +761,7 @@ public sealed partial class MainWindow : Window
     private void SetBusy(bool value, string? message = null)
     {
         _busy = value;
+        RenderStorageInventory();
         RefreshHistoryButtons();
         SavePdfButton.IsEnabled = !value && _pages.Count > 0;
         if (message is not null) StatusText.Text = message;

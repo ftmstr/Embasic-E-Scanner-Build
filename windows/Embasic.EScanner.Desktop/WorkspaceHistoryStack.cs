@@ -246,9 +246,19 @@ internal static class RetiredStorageInventory
     {
         internal bool Warning => Bytes >= 256L * 1024 * 1024 || Omitted > 0 ||
             Counts.Any(pair => pair.Key != "match" && pair.Value > 0);
-        internal string Summary => $"Emekli dosyalar: {Bytes} B (gözlenen); " +
-            string.Join(", ", Counts.Select(pair => $"{pair.Key}={pair.Value}")) +
-            $"; taranmadı={Omitted}; " + (Warning ? "Depolama kontrolü gerekli; silme yok" : "Silme yok");
+        internal string Summary => LocalizedSummary(true);
+        internal string LocalizedSummary(bool tr)
+        {
+            string[] keys = ["match", "changed", "missing", "linked", "unknown"];
+            string[] labels = tr ? ["Eşleşen SHA", "Değişmiş", "Eksik", "Bağlantı", "Belirsiz"]
+                : ["Matching SHA", "Changed", "Missing", "Linked", "Unknown"];
+            string detail = string.Join(", ", keys.Zip(labels, (key, label) => $"{label}: {Counts.GetValueOrDefault(key)}"));
+            return tr
+                ? $"Emekli dosyalar: {Bytes} B (gözlenen mantıksal boyut); {detail}; taranmadı={Omitted}. " +
+                    (Warning ? "Depolama kontrolü gerekli. " : "") + "Silme yok."
+                : $"Retired files: {Bytes} B (observed logical size); {detail}; not scanned={Omitted}. " +
+                    (Warning ? "Storage review required. " : "") + "No deletion.";
+        }
     }
 
     internal static Result Inspect(string root, IEnumerable<string> manifest)

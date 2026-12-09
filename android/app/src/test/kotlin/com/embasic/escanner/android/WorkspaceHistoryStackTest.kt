@@ -6,6 +6,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WorkspaceHistoryStackTest {
+    @Test fun retirementSummaryIsBilingualAndIncludesZeroStates() {
+        val snapshot = RetiredStorageInventory.Result(mapOf("changed" to 2, "linked" to 1), 42, 3)
+        assertTrue(snapshot.summary(true).contains("Değişmiş: 2"))
+        assertTrue(snapshot.summary(true).contains("Eksik: 0"))
+        assertTrue(snapshot.summary(false).contains("Linked: 1"))
+        assertTrue(snapshot.summary(false).contains("not scanned=3"))
+        assertTrue(snapshot.summary(false).contains("No deletion."))
+        assertTrue(snapshot.warning)
+    }
     @Test fun readOnlyRetirementInventoryDistinguishesActualFiles() {
         val root = java.nio.file.Files.createTempDirectory("retired-inventory")
         try {

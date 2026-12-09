@@ -148,6 +148,27 @@ class MainActivity : Activity() {
     // Picker response is accepted only for the originally selected page ID.
     private var pendingImagePageId: String? = null
     private var busy by mutableStateOf(true)
+    private var storageSnapshot by mutableStateOf<RetiredStorageInventory.Result?>(null)
+    private var storageStale by mutableStateOf(true)
+    private var storageRefreshing by mutableStateOf(false)
+
+    private fun refreshStorageInventory() {
+        if (busy || storageRefreshing || workspaceLease == null || isDestroyed || isFinishing) return
+        val manifest = preferences.getString("order", "").orEmpty()
+        busy = true
+        storageRefreshing = true
+        storageStale = true
+        io.execute {
+            val result = runCatching { RetiredStorageInventory.inspect(assets.toPath(), manifest) }.getOrNull()
+            runOnUiThread {
+                if (isDestroyed || isFinishing) return@runOnUiThread
+                storageSnapshot = result
+                storageStale = result == null || preferences.getString("order", "").orEmpty() != manifest
+                storageRefreshing = false
+                busy = false
+            }
+        }
+    }
     private var uiPrefs by mutableStateOf(UiPreferencesState())
     private var status by mutableStateOf(AppStrings.get(StringKey.STATUS_LOADING, AppLanguage.TR))
     private val assets by lazy { File(filesDir, "originals").also { it.mkdirs() } }
@@ -260,6 +281,14 @@ class MainActivity : Activity() {
                             }
                         }
                         Text(status, style = MaterialTheme.typography.bodySmall)
+                        Text(storageSnapshot?.summary(lang == AppLanguage.TR)
+                            ?: if (lang == AppLanguage.TR) "Depolama özeti henüz yok." else "No storage snapshot yet.",
+                            style = MaterialTheme.typography.bodySmall)
+                        if (storageStale) Text(if (lang == AppLanguage.TR) "Özet güncel olmayabilir." else "Snapshot may be stale.",
+                            style = MaterialTheme.typography.bodySmall)
+                        OutlinedButton(onClick = { refreshStorageInventory() }, enabled = !busy && !storageRefreshing) {
+                            Text(if (lang == AppLanguage.TR) "Depolamayı yenile" else "Refresh storage")
+                        }
                         if (busy) Text(AppStrings.get(StringKey.STATUS_BUSY, lang),
                             color = MaterialTheme.colorScheme.primary)
                         if (pages.isEmpty() && !busy) {
@@ -419,8 +448,9 @@ class MainActivity : Activity() {
                         "${imageRecovery.removed} eski görsel geçici dosyası temizlendi"
                     else -> ""
                 }
-                status = listOf(workspaceStatus, cleanupStatus, imageCleanupStatus,
-                    if (retiredInventory.counts.isNotEmpty() || retiredInventory.omitted > 0) retiredInventory.summary() else "")
+                storageSnapshot = retiredInventory
+                storageStale = false
+                status = listOf(workspaceStatus, cleanupStatus, imageCleanupStatus)
                     .filter { it.isNotEmpty() }.joinToString(" · ")
             }
         }
@@ -967,6 +997,7 @@ class MainActivity : Activity() {
         val manifest = (pages.map {
             "${it.id}.${it.extension}:${it.sha256}:${it.rotationDegrees}:${it.quad.encode()}"
         } + retiredRows).joinToString("\n")
+        storageStale = true
         val editor = preferences.edit().putString("order", manifest)
         if (durable) return editor.commit()
         editor.apply()
