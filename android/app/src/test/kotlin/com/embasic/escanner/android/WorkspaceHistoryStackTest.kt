@@ -6,6 +6,28 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WorkspaceHistoryStackTest {
+    @Test fun refreshRejectsDuplicateStaleAndClosedCallbacks() {
+        val gate = StorageRefreshGate()
+        val first = checkNotNull(gate.begin())
+        assertEquals(null, gate.begin())
+        gate.invalidate()
+        assertTrue(gate.refreshing)
+        assertFalse(gate.complete(first, true, true))
+        val second = checkNotNull(gate.begin())
+        assertFalse(gate.complete(first, true, true))
+        assertTrue(gate.refreshing)
+        assertFalse(gate.complete(second, false, true))
+        val third = checkNotNull(gate.begin())
+        assertTrue(gate.complete(third, true, true))
+        assertFalse(gate.stale)
+        val fourth = checkNotNull(gate.begin())
+        assertFalse(gate.complete(fourth, true, false))
+        val last = checkNotNull(gate.begin())
+        gate.close()
+        assertFalse(gate.complete(last, true, true))
+        assertEquals(null, gate.begin())
+        assertTrue(gate.stale)
+    }
     @Test fun retirementSummaryIsBilingualAndIncludesZeroStates() {
         val snapshot = RetiredStorageInventory.Result(mapOf("changed" to 2, "linked" to 1), 42, 3)
         assertTrue(snapshot.summary(true).contains("Değişmiş: 2"))

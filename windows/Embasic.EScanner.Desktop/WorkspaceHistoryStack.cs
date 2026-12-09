@@ -319,3 +319,64 @@ internal static class RetiredStorageInventory
         return new Result(counts, bytes, omitted);
     }
 }
+
+// UI-thread confined; stale or duplicate callbacks never publish a snapshot.
+internal sealed class StorageRefreshGate
+{
+    internal sealed class Ticket { }
+    private Ticket? _active;
+    private bool _invalidated, _closed;
+    internal bool Stale { get; private set; } = true;
+    internal bool Refreshing => _active != null;
+    internal Ticket? Begin()
+    {
+        if (_closed || _active != null) return null;
+        _invalidated = false;
+        Stale = true;
+        return _active = new Ticket();
+    }
+    internal void Invalidate() { _invalidated = true; Stale = true; }
+    internal bool Complete(Ticket ticket, bool sameManifest, bool success)
+    {
+        if (_closed || !ReferenceEquals(_active, ticket)) return false;
+        _active = null;
+        Stale = _invalidated || !sameManifest || !success;
+        return !Stale;
+    }
+    internal void Close() { _closed = true; _active = null; Stale = true; }
+}
+
+internal static class StorageManifestSnapshot
+{
+    internal const int MaxBytes = 4 * 1024 * 1024;
+    // Missing is distinct from an empty file. Other failures propagate.
+    internal static byte[]? Read(string path)
+    {
+        try
+        {
+            using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var output = new MemoryStream();
+            var buffer = new byte[8192];
+            while (true)
+            {
+                int n = input.Read(buffer, 0, Math.Min(buffer.Length, MaxBytes + 1 - (int)output.Length));
+                if (n == 0) return output.ToArray();
+                output.Write(buffer, 0, n);
+                if (output.Length > MaxBytes) throw new IOException("Manifest read budget exceeded.");
+            }
+        }
+        catch (FileNotFoundException) { return null; }
+    }
+    internal static bool Same(byte[]? before, byte[]? after) =>
+        before == null ? after == null : after != null && before.AsSpan().SequenceEqual(after);
+
+    internal static string[] Lines(byte[]? snapshot)
+    {
+        if (snapshot == null) return Array.Empty<string>();
+        var text = new System.Text.UTF8Encoding(false, true).GetString(snapshot);
+        using var reader = new StringReader(text.TrimStart('\uFEFF'));
+        var lines = new List<string>();
+        while (reader.ReadLine() is string line) lines.Add(line);
+        return lines.ToArray();
+    }
+}

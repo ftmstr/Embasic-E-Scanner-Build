@@ -321,3 +321,28 @@ internal object RetiredStorageInventory {
         return Result(counts, bytes, omitted)
     }
 }
+
+// UI-thread confined admission gate. Invalidation never releases an in-flight scan.
+internal class StorageRefreshGate {
+    class Ticket internal constructor()
+    private var active: Ticket? = null
+    private var invalidated = false
+    private var closed = false
+    var stale = true
+        private set
+    val refreshing get() = active != null
+    fun begin(): Ticket? {
+        if (closed || active != null) return null
+        invalidated = false
+        stale = true
+        return Ticket().also { active = it }
+    }
+    fun invalidate() { invalidated = true; stale = true }
+    fun complete(ticket: Ticket, sameManifest: Boolean, success: Boolean): Boolean {
+        if (closed || active !== ticket) return false
+        active = null
+        stale = invalidated || !sameManifest || !success
+        return !stale
+    }
+    fun close() { closed = true; active = null; stale = true }
+}

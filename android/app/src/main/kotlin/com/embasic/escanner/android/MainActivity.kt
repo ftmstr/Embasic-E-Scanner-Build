@@ -150,21 +150,22 @@ class MainActivity : Activity() {
     private var busy by mutableStateOf(true)
     private var storageSnapshot by mutableStateOf<RetiredStorageInventory.Result?>(null)
     private var storageStale by mutableStateOf(true)
-    private var storageRefreshing by mutableStateOf(false)
+    private val storageGate = StorageRefreshGate()
 
     private fun refreshStorageInventory() {
-        if (busy || storageRefreshing || workspaceLease == null || isDestroyed || isFinishing) return
+        if (busy || workspaceLease == null || isDestroyed || isFinishing) return
         val manifest = preferences.getString("order", "").orEmpty()
+        val ticket = storageGate.begin() ?: return
         busy = true
-        storageRefreshing = true
         storageStale = true
         io.execute {
             val result = runCatching { RetiredStorageInventory.inspect(assets.toPath(), manifest) }.getOrNull()
             runOnUiThread {
                 if (isDestroyed || isFinishing) return@runOnUiThread
-                storageSnapshot = result
-                storageStale = result == null || preferences.getString("order", "").orEmpty() != manifest
-                storageRefreshing = false
+                val same = preferences.getString("order", "").orEmpty() == manifest
+                val accepted = storageGate.complete(ticket, same, result != null)
+                if (accepted) storageSnapshot = result
+                storageStale = storageGate.stale
                 busy = false
             }
         }
@@ -286,7 +287,7 @@ class MainActivity : Activity() {
                             style = MaterialTheme.typography.bodySmall)
                         if (storageStale) Text(if (lang == AppLanguage.TR) "Özet güncel olmayabilir." else "Snapshot may be stale.",
                             style = MaterialTheme.typography.bodySmall)
-                        OutlinedButton(onClick = { refreshStorageInventory() }, enabled = !busy && !storageRefreshing) {
+                        OutlinedButton(onClick = { refreshStorageInventory() }, enabled = !busy) {
                             Text(if (lang == AppLanguage.TR) "Depolamayı yenile" else "Refresh storage")
                         }
                         if (busy) Text(AppStrings.get(StringKey.STATUS_BUSY, lang),
@@ -384,6 +385,7 @@ class MainActivity : Activity() {
                 }
             } }
         })
+        val startupTicket = checkNotNull(storageGate.begin())
         io.execute {
             // Recover only recognized private PDF cache stages left by a crash.
             // Live exports from any recreated Activity remain registered.
@@ -448,8 +450,9 @@ class MainActivity : Activity() {
                         "${imageRecovery.removed} eski görsel geçici dosyası temizlendi"
                     else -> ""
                 }
-                storageSnapshot = retiredInventory
-                storageStale = false
+                if (storageGate.complete(startupTicket, preferences.getString("order", "").orEmpty() == savedOrder, true))
+                    storageSnapshot = retiredInventory
+                storageStale = storageGate.stale
                 status = listOf(workspaceStatus, cleanupStatus, imageCleanupStatus)
                     .filter { it.isNotEmpty() }.joinToString(" · ")
             }
@@ -997,6 +1000,7 @@ class MainActivity : Activity() {
         val manifest = (pages.map {
             "${it.id}.${it.extension}:${it.sha256}:${it.rotationDegrees}:${it.quad.encode()}"
         } + retiredRows).joinToString("\n")
+        storageGate.invalidate()
         storageStale = true
         val editor = preferences.edit().putString("order", manifest)
         if (durable) return editor.commit()
@@ -1021,6 +1025,7 @@ class MainActivity : Activity() {
         joinToString("") { "%02x".format(it.toInt() and 255) }
 
     override fun onDestroy() {
+        storageGate.close()
         // Queue release after all in-flight file operations; destroyed UI callbacks cannot write.
         handoffHandler.removeCallbacksAndMessages(null)
         val lease = workspaceLease

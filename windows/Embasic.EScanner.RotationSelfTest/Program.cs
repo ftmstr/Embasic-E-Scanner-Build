@@ -1138,4 +1138,42 @@ Require(localizedInventory.LocalizedSummary(true).Contains("Değişmiş: 2") &&
     localizedInventory.LocalizedSummary(false).Contains("No deletion.") && localizedInventory.Warning,
     "TUR074 bilingual inventory includes zero states");
 Console.WriteLine("PASS: TUR074 bilingual retirement inventory summary");
+var refreshGate = new StorageRefreshGate();
+var firstRefresh = refreshGate.Begin()!;
+Require(refreshGate.Begin() == null, "duplicate refresh");
+refreshGate.Invalidate();
+Require(refreshGate.Refreshing && !refreshGate.Complete(firstRefresh, true, true), "invalidated callback");
+var secondRefresh = refreshGate.Begin()!;
+Require(!refreshGate.Complete(firstRefresh, true, true) && refreshGate.Refreshing, "old callback cannot release new scan");
+Require(!refreshGate.Complete(secondRefresh, false, true), "external manifest change");
+var thirdRefresh = refreshGate.Begin()!;
+Require(refreshGate.Complete(thirdRefresh, true, true) && !refreshGate.Stale, "current result accepted");
+var failedRefresh = refreshGate.Begin()!;
+Require(!refreshGate.Complete(failedRefresh, true, false), "failed refresh");
+var closingRefresh = refreshGate.Begin()!;
+refreshGate.Close();
+Require(!refreshGate.Complete(closingRefresh, true, true) && refreshGate.Begin() == null && refreshGate.Stale, "closed refresh");
+var refreshRoot = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+Directory.CreateDirectory(refreshRoot);
+try
+{
+    var mp = Path.Combine(refreshRoot, "manifest.txt");
+    Require(StorageManifestSnapshot.Read(mp) == null, "missing manifest");
+    File.WriteAllText(mp, "");
+    var emptyManifest = StorageManifestSnapshot.Read(mp);
+    Require(!StorageManifestSnapshot.Same(null, emptyManifest), "missing differs from empty");
+    File.WriteAllText(mp, "abc");
+    var beforeManifest = StorageManifestSnapshot.Read(mp);
+    File.WriteAllText(mp, "xyz");
+    Require(!StorageManifestSnapshot.Same(beforeManifest, StorageManifestSnapshot.Read(mp)), "same-size external change");
+    File.Move(mp, mp + ".retained");
+    Require(!StorageManifestSnapshot.Same(beforeManifest, StorageManifestSnapshot.Read(mp)), "external rename");
+    Require(File.ReadAllText(mp + ".retained") == "xyz", "original retained");
+    using (var largeManifest = File.Create(mp)) largeManifest.SetLength(StorageManifestSnapshot.MaxBytes + 1);
+    bool rejected = false;
+    try { StorageManifestSnapshot.Read(mp); } catch (IOException) { rejected = true; }
+    Require(rejected, "manifest budget");
+}
+finally { Directory.Delete(refreshRoot, true); }
+Console.WriteLine("PASS: TUR075 refresh gate and real manifest change boundaries");
 return 0;

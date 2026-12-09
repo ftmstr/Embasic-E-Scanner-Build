@@ -134,7 +134,7 @@ public sealed partial class MainWindow : Window
         "Embasic", "E-Scanner", "originals");
     private bool _busy;
     private bool _closed;
-    private bool _storageStale = true;
+    private readonly StorageRefreshGate _storageGate = new();
     private RetiredStorageInventory.Result? _storageSnapshot;
 
     private void RenderStorageInventory()
@@ -143,7 +143,7 @@ public sealed partial class MainWindow : Window
         bool tr = _uiPrefs.Language == AppLanguage.Tr;
         StorageInventoryText.Text = (_storageSnapshot?.LocalizedSummary(tr) ??
             (tr ? "Depolama özeti henüz yok." : "No storage snapshot yet.")) +
-            (_storageStale ? (tr ? " Özet güncel olmayabilir." : " Snapshot may be stale.") : "");
+            (_storageGate.Stale ? (tr ? " Özet güncel olmayabilir." : " Snapshot may be stale.") : "");
         RefreshStorageButton.Content = tr ? "Depolamayı yenile" : "Refresh storage";
         RefreshStorageButton.IsEnabled = !_busy && _workspaceRestored;
     }
@@ -151,20 +151,22 @@ public sealed partial class MainWindow : Window
     private async void RefreshStorage_Click(object sender, RoutedEventArgs e)
     {
         if (_busy || !_workspaceRestored || _closed) return;
-        _storageStale = true;
+        var ticket = _storageGate.Begin();
+        if (ticket == null) return;
         SetBusy(true);
         try
         {
             var result = await Task.Run(() =>
             {
-                var manifest = File.Exists(ManifestPath) ? File.ReadAllLines(ManifestPath) : Array.Empty<string>();
-                return RetiredStorageInventory.Inspect(_privateRoot, manifest);
+                var before = StorageManifestSnapshot.Read(ManifestPath);
+                var inventory = RetiredStorageInventory.Inspect(_privateRoot, StorageManifestSnapshot.Lines(before));
+                return (Inventory: inventory, Same: StorageManifestSnapshot.Same(before, StorageManifestSnapshot.Read(ManifestPath)));
             });
             if (_closed) return;
-            _storageSnapshot = result;
-            _storageStale = false;
+            if (_storageGate.Complete(ticket, result.Same, true))
+                _storageSnapshot = result.Inventory;
         }
-        catch { _storageSnapshot = null; }
+        catch { _storageGate.Complete(ticket, false, false); }
         finally { if (!_closed) SetBusy(false); }
     }
     private bool _workspaceRestored;
@@ -175,7 +177,7 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        Closed += (_, _) => _closed = true;
+        Closed += (_, _) => { _closed = true; _storageGate.Close(); };
         Directory.CreateDirectory(_privateRoot);
         if (_processLease != null || (_processLease = WorkspaceLease.Acquire(_privateRoot)) == null)
         {
@@ -265,15 +267,18 @@ public sealed partial class MainWindow : Window
     private async Task RestoreAsync()
     {
         if (_busy || _workspaceRestored) return;
+        var ticket = _storageGate.Begin();
+        if (ticket == null) return;
         SetBusy(true, "Yerel sayfalar doğrulanıyor…");
         try
         {
-            _storageSnapshot = new RetiredStorageInventory.Result(new Dictionary<string, int>(), 0, 0);
-            if (File.Exists(ManifestPath))
+            var before = await Task.Run(() => StorageManifestSnapshot.Read(ManifestPath));
+            var startupInventory = new RetiredStorageInventory.Result(new Dictionary<string, int>(), 0, 0);
+            if (before != null)
             {
                 var restoredIds = _pages.Select(p => Path.GetFileNameWithoutExtension(p.FileName))
                     .ToHashSet(StringComparer.OrdinalIgnoreCase);
-                var manifest = await File.ReadAllLinesAsync(ManifestPath);
+                var manifest = StorageManifestSnapshot.Lines(before);
                 foreach (var entry in manifest)
                 {
                     if (entry.StartsWith(RetiredAssetJournal.Prefix, StringComparison.Ordinal))
@@ -307,17 +312,19 @@ public sealed partial class MainWindow : Window
                 _recoveredRetirements.Clear();
                 var pending = RetiredAssetJournal.DeferRecovery(manifest);
                 var inventory = await Task.Run(() => RetiredStorageInventory.Inspect(_privateRoot, manifest));
-                _storageSnapshot = inventory;
+                startupInventory = inventory;
                 foreach (var candidate in pending) _recoveredRetirements[candidate.Key] = candidate.Value;
             }
+            var same = await Task.Run(() => StorageManifestSnapshot.Same(before, StorageManifestSnapshot.Read(ManifestPath)));
+            if (_closed) return;
+            if (_storageGate.Complete(ticket, same, true)) _storageSnapshot = startupInventory;
             ResetHistory();
             _workspaceRestored = true;
-            _storageStale = false;
             await RenderPagesAsync();
             StatusText.Text = $"{_pages.Count} sayfa hazır (yerel çalışma alanı).";
         }
-        catch (Exception e) { StatusText.Text = "Çalışma alanı okunamadı: " + e.GetType().Name; }
-        finally { SetBusy(false); }
+        catch (Exception e) { _storageGate.Complete(ticket, false, false); if (!_closed) StatusText.Text = "Çalışma alanı okunamadı: " + e.GetType().Name; }
+        finally { if (!_closed) SetBusy(false); }
     }
 
     private async void AddImages_Click(object sender, RoutedEventArgs e)
@@ -752,7 +759,7 @@ public sealed partial class MainWindow : Window
                 p.FileName + ":" + p.Sha256 + ":" + p.RotationDegrees + ":" +
                 (p.Quad ?? PageQuadRecipe.Full).Encode()).Concat(rows), Encoding.UTF8);
             File.Move(stage, ManifestPath, true);
-            _storageStale = true;
+            _storageGate.Invalidate();
             RenderStorageInventory();
         }
         finally { if (File.Exists(stage)) File.Delete(stage); }
