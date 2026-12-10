@@ -263,7 +263,7 @@ internal object RetiredStorageInventory {
                 (if (warning) "Depolama kontrolü gerekli. " else "") + "Silme yok."
             else "Retired files: $bytes B (observed logical size); $detail; not scanned=$omitted. " +
                 (if (warning) "Storage review required. " else "") + "No deletion."
-            return base + (unreferenced?.let { if (tr) " Referanssız aday: ${it.count}, ${it.bytes} B; eksik tarama=${it.incomplete}." else " Unreferenced candidates: ${it.count}, ${it.bytes} B; partial=${it.incomplete}." } ?: "")
+            return base + (unreferenced?.let { if (tr) " Referanssız aday: ${it.count}, ${it.bytes} B; eksik tarama=${it.incomplete}; gözlenen SHA-256=${it.observed}/${it.details.size} (kimlik doğrulaması değil)." else " Unreferenced candidates: ${it.count}, ${it.bytes} B; partial=${it.incomplete}; observed SHA-256=${it.observed}/${it.details.size} (not authentication)." } ?: "")
         }
     }
 
@@ -361,13 +361,18 @@ internal class ManifestCacheWriteGuard(initial: String?) {
     fun fail() { blocked = true }
 }
 
-// Advisory metadata only; never a deletion or restore authorization.
+// Advisory bounded observations; never a deletion or restore authorization.
 internal object UnreferencedOriginalInventory {
-    data class Result(val count: Int, val bytes: Long, val incomplete: Boolean)
+    data class Candidate(val name: String, val bytes: Long, val state: String, val sha256: String? = null)
+    data class Result(val count: Int, val bytes: Long, val incomplete: Boolean, val details: List<Candidate> = emptyList()) {
+        val observed get() = details.count { it.sha256 != null }
+    }
     fun inspect(root: java.nio.file.Path, manifest: String): Result {
         var count = 0
         var bytes = 0L
         var incomplete = false
+        val details = mutableListOf<Candidate>()
+        var budget = 32L * 1024 * 1024
         val noFollow = java.nio.file.LinkOption.NOFOLLOW_LINKS
         fun attrs(path: java.nio.file.Path) = java.nio.file.Files.readAttributes(path,
             java.nio.file.attribute.BasicFileAttributes::class.java, noFollow)
@@ -397,12 +402,49 @@ internal object UnreferencedOriginalInventory {
                     if (RetiredAssetJournal.parse("#retired:$name:" + "0".repeat(64)) == null ||
                         name.substringBefore('.').lowercase(java.util.Locale.ROOT) in referenced) continue
                     val a = attrs(path)
-                    if (!a.isRegularFile || a.isSymbolicLink) { incomplete = true; continue }
+                    if (!a.isRegularFile || a.isSymbolicLink) {
+                        incomplete = true
+                        if (details.size < 16) details.add(Candidate(name, 0, if (a.isSymbolicLink) "linked" else "unknown"))
+                        continue
+                    }
                     bytes = Math.addExact(bytes, a.size())
                     count++
+                    if (details.size >= 16) { incomplete = true; continue }
+                    val size = a.size()
+                    var state = "unknown"
+                    var sha: String? = null
+                    if (size > 8L * 1024 * 1024) state = "oversize"
+                    else if (size > budget) state = "budget"
+                    else {
+                        budget -= size
+                        try {
+                            val digest = java.security.MessageDigest.getInstance("SHA-256")
+                            var remaining = size
+                            java.nio.file.Files.newByteChannel(path, setOf(java.nio.file.StandardOpenOption.READ, noFollow)).use { channel ->
+                                val buffer = java.nio.ByteBuffer.allocate(8192)
+                                while (remaining > 0) {
+                                    buffer.clear()
+                                    buffer.limit(minOf(remaining, buffer.capacity().toLong()).toInt())
+                                    val n = channel.read(buffer)
+                                    if (n <= 0) break
+                                    remaining -= n
+                                    digest.update(buffer.array(), 0, n)
+                                }
+                                val after = attrs(path)
+                                if (remaining == 0L && channel.size() == size && after.isRegularFile &&
+                                    a.size() == after.size() && a.lastModifiedTime() == after.lastModifiedTime() &&
+                                    a.fileKey() == after.fileKey()) {
+                                    sha = digest.digest().joinToString("") { "%02x".format(it) }
+                                    state = "observed"
+                                }
+                            }
+                        } catch (_: Exception) { state = "unknown"; sha = null }
+                    }
+                    if (sha == null) incomplete = true
+                    details.add(Candidate(name, size, state, sha))
                 }
             }
-            Result(count, bytes, incomplete)
-        } catch (_: Exception) { Result(count, bytes, true) }
+            Result(count, bytes, incomplete, details.toList())
+        } catch (_: Exception) { Result(count, bytes, true, details.toList()) }
     }
 }

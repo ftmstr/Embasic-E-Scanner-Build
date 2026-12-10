@@ -1218,4 +1218,27 @@ try
 }
 finally { Directory.Delete(orphanRoot, true); }
 Console.WriteLine("PASS: TUR077 read-only unreferenced original inventory");
+var hashRoot = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+Directory.CreateDirectory(hashRoot);
+try
+{
+    string Name(int i) => $"00000000-0000-0000-0000-{i:D12}.jpg";
+    File.WriteAllBytes(Path.Combine(hashRoot, Name(1)), new byte[] { 1, 2, 3 });
+    File.WriteAllBytes(Path.Combine(hashRoot, Name(2)), new byte[] { 4 });
+    using (var large = File.Create(Path.Combine(hashRoot, Name(3)))) large.SetLength(8L * 1024 * 1024 + 1);
+    Directory.CreateDirectory(Path.Combine(hashRoot, Name(4)));
+    var manifest = new[] { Name(2).Replace(".jpg", ".png") + ":" + new string('0', 64) };
+    var observation = UnreferencedOriginalInventory.Inspect(hashRoot, manifest);
+    Require(observation.Count == 2 && observation.Incomplete, "bounded candidate count");
+    Require(observation.Details!.Single(x => x.Name == Name(1)).Sha256 == "039058c6f2c0cb492c533b0a4d14ef77cc0f78abccced5287d84a1a2011cfb81", "observed SHA");
+    Require(observation.Details!.Single(x => x.Name == Name(3)).State == "oversize", "oversize");
+    Require(observation.Details!.Single(x => x.Name == Name(4)).State == "unknown", "nonregular");
+    Require(!observation.Details!.Any(x => x.Name == Name(2)), "alias excluded");
+    for (int i = 5; i <= 520; i++) File.WriteAllBytes(Path.Combine(hashRoot, Name(i)), Array.Empty<byte>());
+    var bounded = UnreferencedOriginalInventory.Inspect(hashRoot, manifest);
+    Require(bounded.Incomplete && bounded.Count <= 512 && bounded.Details!.Count <= 16, "entry and detail budget");
+    Require(File.ReadAllBytes(Path.Combine(hashRoot, Name(1))).SequenceEqual(new byte[] { 1, 2, 3 }), "original unchanged");
+}
+finally { Directory.Delete(hashRoot, true); }
+Console.WriteLine("PASS: TUR078 bounded unreferenced SHA observations");
 return 0;

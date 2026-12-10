@@ -6,6 +6,35 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WorkspaceHistoryStackTest {
+    @Test fun boundedUnreferencedHashObservations() {
+        val root = java.nio.file.Files.createTempDirectory("orphan-hash")
+        fun name(i: Int) = "00000000-0000-0000-0000-${i.toString().padStart(12, '0')}.jpg"
+        val sha = "0".repeat(64)
+        val known = "039058c6f2c0cb492c533b0a4d14ef77cc0f78abccced5287d84a1a2011cfb81"
+        try {
+            java.nio.file.Files.write(root.resolve(name(1)), byteArrayOf(1, 2, 3))
+            java.nio.file.Files.write(root.resolve(name(2)), byteArrayOf(4))
+            java.io.RandomAccessFile(root.resolve(name(3)).toFile(), "rw").use { it.setLength(8L * 1024 * 1024 + 1) }
+            java.nio.file.Files.createSymbolicLink(root.resolve(name(4)), root.resolve(name(1)))
+            val manifest = name(2).replace(".jpg", ".png") + ":" + sha
+            val result = UnreferencedOriginalInventory.inspect(root, manifest)
+            assertEquals(2, result.count)
+            assertTrue(result.incomplete)
+            assertEquals(known, result.details.single { it.name == name(1) }.sha256)
+            assertEquals("oversize", result.details.single { it.name == name(3) }.state)
+            assertEquals("linked", result.details.single { it.name == name(4) }.state)
+            assertTrue(result.details.none { it.name == name(2) })
+            for (i in 5..520) java.nio.file.Files.createFile(root.resolve(name(i)))
+            val bounded = UnreferencedOriginalInventory.inspect(root, manifest)
+            assertTrue(bounded.incomplete)
+            assertTrue(bounded.count <= 512 && bounded.details.size <= 16)
+            assertTrue(byteArrayOf(1, 2, 3).contentEquals(java.nio.file.Files.readAllBytes(root.resolve(name(1)))))
+        } finally {
+            java.nio.file.Files.deleteIfExists(root.resolve(name(4)))
+            root.toFile().deleteRecursively()
+        }
+    }
+
     @Test fun unreferencedInventoryOnlyReportsRecognizedUnreferencedOriginals() {
         val root = java.nio.file.Files.createTempDirectory("orphan-inventory")
         try {

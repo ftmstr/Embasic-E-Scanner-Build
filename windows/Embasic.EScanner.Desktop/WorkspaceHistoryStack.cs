@@ -258,7 +258,7 @@ internal static class RetiredStorageInventory
                     (Warning ? "Depolama kontrolü gerekli. " : "") + "Silme yok."
                 : $"Retired files: {Bytes} B (observed logical size); {detail}; not scanned={Omitted}. " +
                     (Warning ? "Storage review required. " : "") + "No deletion.";
-            return summary + (Unreferenced is null ? "" : tr ? $" Referanssız aday: {Unreferenced.Count}, {Unreferenced.Bytes} B; eksik tarama={Unreferenced.Incomplete}." : $" Unreferenced candidates: {Unreferenced.Count}, {Unreferenced.Bytes} B; partial={Unreferenced.Incomplete}.");
+            return summary + (Unreferenced is null ? "" : tr ? $" Referanssız aday: {Unreferenced.Count}, {Unreferenced.Bytes} B; eksik tarama={Unreferenced.Incomplete}; gözlenen SHA-256={Unreferenced.Observed}/{Unreferenced.Details?.Count ?? 0} (kimlik doğrulaması değil)." : $" Unreferenced candidates: {Unreferenced.Count}, {Unreferenced.Bytes} B; partial={Unreferenced.Incomplete}; observed SHA-256={Unreferenced.Observed}/{Unreferenced.Details?.Count ?? 0} (not authentication).");
         }
     }
 
@@ -408,10 +408,16 @@ internal sealed class ManifestWriteGuard
 // No file contents opened; only bounded metadata observations.
 internal static class UnreferencedOriginalInventory
 {
-    internal sealed record Result(int Count, long Bytes, bool Incomplete);
+    internal sealed record Candidate(string Name, long Bytes, string State, string? Sha256 = null);
+    internal sealed record Result(int Count, long Bytes, bool Incomplete, IReadOnlyList<Candidate>? Details = null)
+    {
+        internal int Observed => Details?.Count(x => x.Sha256 != null) ?? 0;
+    }
     internal static Result Inspect(string root, IEnumerable<string> manifest)
     {
         int count = 0; long bytes = 0; bool incomplete = false;
+        var details = new List<Candidate>();
+        long budget = 32L * 1024 * 1024;
         try
         {
             var referenced = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -443,12 +449,52 @@ internal static class UnreferencedOriginalInventory
                     referenced.Contains(Path.GetFileNameWithoutExtension(name))) continue;
                 var attr = File.GetAttributes(path);
                 if ((attr & (FileAttributes.ReparsePoint | FileAttributes.Directory | FileAttributes.Device)) != 0)
-                { incomplete = true; continue; }
-                bytes = checked(bytes + new FileInfo(path).Length);
+                {
+                    incomplete = true;
+                    if (details.Count < 16) details.Add(new Candidate(name, 0, attr.HasFlag(FileAttributes.ReparsePoint) ? "linked" : "unknown"));
+                    continue;
+                }
+                var before = new FileInfo(path);
+                long size = before.Length;
+                var modified = before.LastWriteTimeUtc;
+                bytes = checked(bytes + size);
                 count++;
+                if (details.Count >= 16) { incomplete = true; continue; }
+                string state = "unknown";
+                string? sha = null;
+                if (size > 8L * 1024 * 1024) state = "oversize";
+                else if (size > budget) state = "budget";
+                else
+                {
+                    budget -= size;
+                    try
+                    {
+                        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+                        using var digest = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
+                        var buffer = new byte[8192];
+                        long remaining = size;
+                        while (remaining > 0)
+                        {
+                            int n = stream.Read(buffer, 0, (int)Math.Min(remaining, buffer.Length));
+                            if (n == 0) break;
+                            remaining -= n;
+                            digest.AppendData(buffer, 0, n);
+                        }
+                        var after = new FileInfo(path);
+                        if (remaining == 0 && stream.Length == size && after.Length == size &&
+                            after.LastWriteTimeUtc == modified && (after.Attributes & (FileAttributes.ReparsePoint | FileAttributes.Directory | FileAttributes.Device)) == 0)
+                        {
+                            sha = Convert.ToHexString(digest.GetHashAndReset()).ToLowerInvariant();
+                            state = "observed";
+                        }
+                    }
+                    catch { state = "unknown"; sha = null; }
+                }
+                if (sha == null) incomplete = true;
+                details.Add(new Candidate(name, size, state, sha));
             }
-            return new Result(count, bytes, incomplete);
+            return new Result(count, bytes, incomplete, details.AsReadOnly());
         }
-        catch { return new Result(count, bytes, true); }
+        catch { return new Result(count, bytes, true, details.AsReadOnly()); }
     }
 }
