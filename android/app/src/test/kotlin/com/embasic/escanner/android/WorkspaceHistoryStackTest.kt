@@ -6,6 +6,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WorkspaceHistoryStackTest {
+    @Test fun manifestCacheGuardDoesNotAdoptExternalChanges() {
+        val guard = ManifestCacheWriteGuard(null)
+        assertTrue(guard.permits(null))
+        guard.committed("a")
+        assertTrue(guard.permits("a"))
+        assertFalse(guard.permits("b"))
+        assertFalse(guard.permits("a"))
+        val failed = ManifestCacheWriteGuard("")
+        assertFalse(failed.permits(null))
+        val explicitFailure = ManifestCacheWriteGuard("a")
+        explicitFailure.fail()
+        assertFalse(explicitFailure.permits("a"))
+    }
     @Test fun refreshRejectsDuplicateStaleAndClosedCallbacks() {
         val gate = StorageRefreshGate()
         val first = checkNotNull(gate.begin())

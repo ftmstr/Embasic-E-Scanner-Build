@@ -135,6 +135,7 @@ public sealed partial class MainWindow : Window
     private bool _busy;
     private bool _closed;
     private readonly StorageRefreshGate _storageGate = new();
+    private ManifestWriteGuard? _manifestGuard;
     private RetiredStorageInventory.Result? _storageSnapshot;
 
     private void RenderStorageInventory()
@@ -143,7 +144,8 @@ public sealed partial class MainWindow : Window
         bool tr = _uiPrefs.Language == AppLanguage.Tr;
         StorageInventoryText.Text = (_storageSnapshot?.LocalizedSummary(tr) ??
             (tr ? "Depolama özeti henüz yok." : "No storage snapshot yet.")) +
-            (_storageGate.Stale ? (tr ? " Özet güncel olmayabilir." : " Snapshot may be stale.") : "");
+            (_storageGate.Stale ? (tr ? " Özet güncel olmayabilir." : " Snapshot may be stale.") : "") +
+            (_manifestGuard?.Blocked == true ? (tr ? " Kayıt engellendi; çalışma alanını yeniden açın." : " Saving blocked; reopen workspace.") : "");
         RefreshStorageButton.Content = tr ? "Depolamayı yenile" : "Refresh storage";
         RefreshStorageButton.IsEnabled = !_busy && _workspaceRestored;
     }
@@ -160,13 +162,15 @@ public sealed partial class MainWindow : Window
             {
                 var before = StorageManifestSnapshot.Read(ManifestPath);
                 var inventory = RetiredStorageInventory.Inspect(_privateRoot, StorageManifestSnapshot.Lines(before));
-                return (Inventory: inventory, Same: StorageManifestSnapshot.Same(before, StorageManifestSnapshot.Read(ManifestPath)));
+                return (Inventory: inventory, Before: before, Same: StorageManifestSnapshot.Same(before, StorageManifestSnapshot.Read(ManifestPath)));
             });
             if (_closed) return;
+            _manifestGuard?.Observe(result.Before);
+            if (!result.Same) _manifestGuard?.Fail();
             if (_storageGate.Complete(ticket, result.Same, true))
                 _storageSnapshot = result.Inventory;
         }
-        catch { _storageGate.Complete(ticket, false, false); }
+        catch { _manifestGuard?.Fail(); _storageGate.Complete(ticket, false, false); }
         finally { if (!_closed) SetBusy(false); }
     }
     private bool _workspaceRestored;
@@ -317,6 +321,8 @@ public sealed partial class MainWindow : Window
             }
             var same = await Task.Run(() => StorageManifestSnapshot.Same(before, StorageManifestSnapshot.Read(ManifestPath)));
             if (_closed) return;
+            _manifestGuard = new ManifestWriteGuard(before);
+            if (!same) _manifestGuard.Fail();
             if (_storageGate.Complete(ticket, same, true)) _storageSnapshot = startupInventory;
             ResetHistory();
             _workspaceRestored = true;
@@ -337,9 +343,10 @@ public sealed partial class MainWindow : Window
         WinRT.Interop.InitializeWithWindow.Initialize(
             picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
         var picked = await picker.PickMultipleFilesAsync();
-        if (picked is null || picked.Count == 0) return;
+        if (picked is null || picked.Count == 0 || _busy || !_workspaceRestored) return;
         SetBusy(true, "Görseller uygulama içine kopyalanıyor…");
         int imported = 0, refused = 0;
+        var previous = _pages.ToArray();
         try
         {
             foreach (var source in picked.Take(MaxPages - _pages.Count))
@@ -352,12 +359,14 @@ public sealed partial class MainWindow : Window
                 }
                 catch (Exception) { refused++; }
             }
+            try { SaveOrder(); }
+            catch { _pages.Clear(); _pages.AddRange(previous); throw; }
             if (imported > 0) ResetHistory();
-            SaveOrder();
             await PruneRetiredPagesAsync();
             await RenderPagesAsync();
             StatusText.Text = $"{imported} görsel eklendi, {refused} reddedildi.";
         }
+        catch (Exception ex) { StatusText.Text = "Workspace: " + ex.GetType().Name; }
         finally { SetBusy(false); }
     }
 
@@ -758,7 +767,8 @@ public sealed partial class MainWindow : Window
             File.WriteAllLines(stage, _pages.Select(p =>
                 p.FileName + ":" + p.Sha256 + ":" + p.RotationDegrees + ":" +
                 (p.Quad ?? PageQuadRecipe.Full).Encode()).Concat(rows), Encoding.UTF8);
-            File.Move(stage, ManifestPath, true);
+            if (_manifestGuard == null) throw new IOException("Workspace manifest baseline unavailable.");
+            _manifestGuard.Commit(ManifestPath, stage);
             _storageGate.Invalidate();
             RenderStorageInventory();
         }

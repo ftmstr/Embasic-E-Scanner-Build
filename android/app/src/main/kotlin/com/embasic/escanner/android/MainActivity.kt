@@ -126,6 +126,8 @@ class MainActivity : Activity() {
 
     private fun applyHistory(undo: Boolean) {
         if (busy || !(if (undo) history.undo() else history.redo())) return
+        val previous = pages.toList()
+        val previousRetired = retiredPages.toMap()
         val originals = retiredPages + pages.associateBy { it.id }
         val restored = history.current.pages.map { state ->
             originals.getValue(state.pageId).copy(rotationDegrees = state.rotationDegrees, quad = state.quad)
@@ -134,7 +136,12 @@ class MainActivity : Activity() {
         for (page in pages) if (page.id !in restoredIds) retiredPages[page.id] = page
         pages.clear()
         pages.addAll(restored)
-        persistOrder()
+        if (!persistOrder()) {
+            pages.clear(); pages.addAll(previous)
+            retiredPages.clear(); retiredPages.putAll(previousRetired)
+            if (undo) history.redo() else history.undo()
+            refreshHistoryButtons(); return
+        }
         pruneRetiredPages()
         refreshHistoryButtons()
         status = if (uiPrefs.language == AppLanguage.TR) {
@@ -151,6 +158,8 @@ class MainActivity : Activity() {
     private var storageSnapshot by mutableStateOf<RetiredStorageInventory.Result?>(null)
     private var storageStale by mutableStateOf(true)
     private val storageGate = StorageRefreshGate()
+    private var manifestGuard: ManifestCacheWriteGuard? = null
+    private var manifestWriteBlocked by mutableStateOf(false)
 
     private fun refreshStorageInventory() {
         if (busy || workspaceLease == null || isDestroyed || isFinishing) return
@@ -162,7 +171,9 @@ class MainActivity : Activity() {
             val result = runCatching { RetiredStorageInventory.inspect(assets.toPath(), manifest) }.getOrNull()
             runOnUiThread {
                 if (isDestroyed || isFinishing) return@runOnUiThread
-                val same = preferences.getString("order", "").orEmpty() == manifest
+                val currentOrder = preferences.getString("order", null)
+                if (manifestGuard?.permits(currentOrder) != true) manifestWriteBlocked = true
+                val same = currentOrder.orEmpty() == manifest
                 val accepted = storageGate.complete(ticket, same, result != null)
                 if (accepted) storageSnapshot = result
                 storageStale = storageGate.stale
@@ -282,6 +293,7 @@ class MainActivity : Activity() {
                             }
                         }
                         Text(status, style = MaterialTheme.typography.bodySmall)
+                        if (manifestWriteBlocked) Text(if (lang == AppLanguage.TR) "Kayıt engellendi; yeniden açmadan değişiklik kaydedilemez." else "Saving blocked; reopen before saving changes.", color = MaterialTheme.colorScheme.error)
                         Text(storageSnapshot?.summary(lang == AppLanguage.TR)
                             ?: if (lang == AppLanguage.TR) "Depolama özeti henüz yok." else "No storage snapshot yet.",
                             style = MaterialTheme.typography.bodySmall)
@@ -396,7 +408,8 @@ class MainActivity : Activity() {
             val restored = mutableListOf<ScanPage>()
             val restoredIds = mutableSetOf<String>()
             var invalid = 0
-            val savedOrder = preferences.getString("order", "").orEmpty()
+            val initialOrder = preferences.getString("order", null)
+            val savedOrder = initialOrder.orEmpty()
             val recoveryRecords = RetiredAssetJournal.deferRecovery(savedOrder)
             val retiredInventory = RetiredStorageInventory.inspect(assets.toPath(), savedOrder)
             for (entry in savedOrder.lines()) {
@@ -428,6 +441,8 @@ class MainActivity : Activity() {
             }
             runOnUiThread {
                 if (isDestroyed || isFinishing) return@runOnUiThread
+                manifestGuard = ManifestCacheWriteGuard(initialOrder)
+                manifestWriteBlocked = !manifestGuard!!.permits(preferences.getString("order", null))
                 pages.addAll(restored)
                 recoveryRecords.forEach { (name, sha) -> recoveredRetirements[name] = sha }
                 resetHistory()
@@ -536,8 +551,12 @@ class MainActivity : Activity() {
                     runOnUiThread {
                         if (isDestroyed || isFinishing) return@runOnUiThread
                         pages.addAll(imported)
+                        if (!persistOrder()) {
+                            pages.removeAll(imported.toSet())
+                            busy = false
+                            return@runOnUiThread
+                        }
                         if (imported.isNotEmpty()) resetHistory()
-                        persistOrder()
                         busy = false
                         status = "${imported.size} sayfa eklendi, $refused reddedildi"
                     }
@@ -864,8 +883,9 @@ class MainActivity : Activity() {
         if (busy) return
         val index = pages.indexOfFirst { it.id == id }
         if (index < 0) return
-        pages[index] = pages[index].copy(quad = quad)
-        persistOrder()
+        val previous = pages[index]
+        pages[index] = previous.copy(quad = quad)
+        if (!persistOrder()) { pages[index] = previous; return }
         recordHistory()
         status = if (quad.isFullFrame) "Sayfa ${index + 1}: kırpma sıfırlandı"
                  else "Sayfa ${index + 1}: 4 köşe kaydedildi; orijinal korunuyor"
@@ -954,7 +974,7 @@ class MainActivity : Activity() {
     private fun movePage(from: Int, to: Int) {
         if (busy || from !in pages.indices || to !in pages.indices || from == to) return
         pages.add(to, pages.removeAt(from))
-        persistOrder()
+        if (!persistOrder()) { pages.add(from, pages.removeAt(to)); return }
         recordHistory()
         status = "Sayfa sırası güncellendi"
     }
@@ -964,15 +984,16 @@ class MainActivity : Activity() {
         val current = pages[index]
         pages[index] = current.copy(
             rotationDegrees = PageRotationRecipe.clockwise(current.rotationDegrees))
-        persistOrder()
+        if (!persistOrder()) { pages[index] = current; return }
         recordHistory()
         status = "Sayfa ${index + 1}: ${pages[index].rotationDegrees}° saat yönünde"
     }
 
     private fun resetRotation(index: Int) {
         if (busy || index !in pages.indices) return
-        pages[index] = pages[index].copy(rotationDegrees = PageRotationRecipe.reset())
-        persistOrder()
+        val previous = pages[index]
+        pages[index] = previous.copy(rotationDegrees = PageRotationRecipe.reset())
+        if (!persistOrder()) { pages[index] = previous; return }
         recordHistory()
         status = "Sayfa ${index + 1}: orijinal yön"
     }
@@ -981,8 +1002,8 @@ class MainActivity : Activity() {
         if (busy || index !in pages.indices) return
         val removed = pages.removeAt(index)
         retiredPages[removed.id] = removed
+        if (!persistOrder(durable = true)) { pages.add(index, removed); retiredPages.remove(removed.id); return }
         history.removePage(removed.id)
-        persistOrder(durable = true)
         pruneRetiredPages()
         refreshHistoryButtons()
         status = if (uiPrefs.language == AppLanguage.TR)
@@ -1002,9 +1023,19 @@ class MainActivity : Activity() {
         } + retiredRows).joinToString("\n")
         storageGate.invalidate()
         storageStale = true
-        val editor = preferences.edit().putString("order", manifest)
-        if (durable) return editor.commit()
-        editor.apply()
+        val guard = manifestGuard
+        val success = try {
+            guard != null && guard.permits(preferences.getString("order", null)) &&
+                manifest.toByteArray(Charsets.UTF_8).size <= 4 * 1024 * 1024 &&
+                preferences.edit().putString("order", manifest).commit()
+        } catch (_: Exception) { false }
+        if (!success) {
+            guard?.fail()
+            manifestWriteBlocked = true
+            status = if (uiPrefs.language == AppLanguage.TR) "Manifest kaydı reddedildi" else "Manifest save rejected"
+            return false
+        }
+        guard?.committed(manifest)
         return true
     }
 

@@ -380,3 +380,26 @@ internal static class StorageManifestSnapshot
         return lines.ToArray();
     }
 }
+
+// Optimistic compare immediately before rename; external writers can still race it.
+internal sealed class ManifestWriteGuard
+{
+    private byte[]? _expected;
+    internal bool Blocked { get; private set; }
+    internal ManifestWriteGuard(byte[]? initial) { _expected = initial?.ToArray(); }
+    internal void Observe(byte[]? current) { if (!StorageManifestSnapshot.Same(_expected, current)) Blocked = true; }
+    internal void Fail() { Blocked = true; }
+    internal void Commit(string target, string stage)
+    {
+        if (Blocked) throw new IOException("Manifest save blocked; reopen workspace.");
+        try
+        {
+            var next = StorageManifestSnapshot.Read(stage) ?? throw new IOException("Missing staged manifest.");
+            if (!StorageManifestSnapshot.Same(_expected, StorageManifestSnapshot.Read(target)))
+                throw new IOException("Manifest changed; reopen workspace.");
+            File.Move(stage, target, true);
+            _expected = next;
+        }
+        catch { Blocked = true; throw; }
+    }
+}

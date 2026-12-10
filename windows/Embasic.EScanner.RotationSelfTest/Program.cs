@@ -1176,4 +1176,29 @@ try
 }
 finally { Directory.Delete(refreshRoot, true); }
 Console.WriteLine("PASS: TUR075 refresh gate and real manifest change boundaries");
+var saveRoot = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+Directory.CreateDirectory(saveRoot);
+try
+{
+    var target = Path.Combine(saveRoot, "manifest.txt");
+    var stage = Path.Combine(saveRoot, "staged.txt");
+    var guard = new ManifestWriteGuard(StorageManifestSnapshot.Read(target));
+    File.WriteAllText(stage, "first");
+    guard.Commit(target, stage);
+    Require(File.ReadAllText(target) == "first", "initial save");
+    File.WriteAllText(stage, "second");
+    guard.Commit(target, stage);
+    Require(File.ReadAllText(target) == "second", "baseline advanced");
+    File.WriteAllText(target, "extern");
+    File.WriteAllText(stage, "third");
+    bool refusedSave = false;
+    try { guard.Commit(target, stage); } catch (IOException) { refusedSave = true; }
+    Require(refusedSave && guard.Blocked && File.ReadAllText(target) == "extern" && File.ReadAllText(stage) == "third", "external change preserved");
+    File.WriteAllText(target, "second");
+    refusedSave = false;
+    try { guard.Commit(target, stage); } catch (IOException) { refusedSave = true; }
+    Require(refusedSave && File.ReadAllText(target) == "second", "blocked session never rebases");
+}
+finally { Directory.Delete(saveRoot, true); }
+Console.WriteLine("PASS: TUR076 optimistic manifest save conflict preservation");
 return 0;

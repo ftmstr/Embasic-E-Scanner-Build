@@ -346,3 +346,16 @@ internal class StorageRefreshGate {
     }
     fun close() { closed = true; active = null; stale = true }
 }
+
+// Cache-level optimistic guard; not a filesystem CAS or a cross-process guarantee.
+internal class ManifestCacheWriteGuard(initial: String?) {
+    private var expected = initial
+    var blocked = false
+        private set
+    fun permits(current: String?): Boolean {
+        if (blocked || current != expected) { blocked = true; return false }
+        return true
+    }
+    fun committed(next: String) { if (!blocked) expected = next }
+    fun fail() { blocked = true }
+}
