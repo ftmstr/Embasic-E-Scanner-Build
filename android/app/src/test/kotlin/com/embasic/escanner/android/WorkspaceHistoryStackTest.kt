@@ -6,6 +6,24 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WorkspaceHistoryStackTest {
+    @Test fun unreferencedInventoryOnlyReportsRecognizedUnreferencedOriginals() {
+        val root = java.nio.file.Files.createTempDirectory("orphan-inventory")
+        try {
+            val a = "00000000-0000-0000-0000-000000000001.jpg"
+            val b = "00000000-0000-0000-0000-000000000002.png"
+            val c = "00000000-0000-0000-0000-000000000003.jpg"
+            val sha = "0".repeat(64)
+            for (name in listOf(a, b, c, "other.jpg")) java.nio.file.Files.write(root.resolve(name), byteArrayOf(1, 2, 3))
+            val manifest = "$a:$sha\n" + RetiredAssetJournal.encode(b, sha)
+            val result = UnreferencedOriginalInventory.inspect(root, manifest)
+            assertEquals(1, result.count)
+            assertEquals(3L, result.bytes)
+            assertFalse(result.incomplete)
+            assertTrue(UnreferencedOriginalInventory.inspect(root, "broken").incomplete)
+            assertEquals(0, UnreferencedOriginalInventory.inspect(root, "broken").count)
+            assertTrue(java.nio.file.Files.exists(root.resolve(c)))
+        } finally { root.toFile().deleteRecursively() }
+    }
     @Test fun manifestCacheGuardDoesNotAdoptExternalChanges() {
         val guard = ManifestCacheWriteGuard(null)
         assertTrue(guard.permits(null))

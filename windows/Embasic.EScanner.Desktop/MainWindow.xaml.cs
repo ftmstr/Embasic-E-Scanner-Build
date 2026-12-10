@@ -45,8 +45,8 @@ public sealed partial class MainWindow : Window
 
     private void RefreshHistoryButtons()
     {
-        UndoButton.IsEnabled = !_busy && _history.CanUndo;
-        RedoButton.IsEnabled = !_busy && _history.CanRedo;
+        UndoButton.IsEnabled = CanMutate && _history.CanUndo;
+        RedoButton.IsEnabled = CanMutate && _history.CanRedo;
     }
 
     private void ResetHistory()
@@ -63,6 +63,7 @@ public sealed partial class MainWindow : Window
 
     private async Task CommitWorkspaceEditAsync(Action edit, string message)
     {
+        if (!CanMutate) return;
         SetBusy(true);
         var previous = _pages.ToArray();
         try
@@ -89,7 +90,7 @@ public sealed partial class MainWindow : Window
 
     private async Task ApplyHistoryAsync(bool undo)
     {
-        if (_busy || !(undo ? _history.Undo() : _history.Redo())) return;
+        if (!CanMutate || !(undo ? _history.Undo() : _history.Redo())) return;
         SetBusy(true);
         var previous = _pages.ToArray();
         try
@@ -136,6 +137,8 @@ public sealed partial class MainWindow : Window
     private bool _closed;
     private readonly StorageRefreshGate _storageGate = new();
     private ManifestWriteGuard? _manifestGuard;
+    private bool CanMutate => !_busy && !_closed && _workspaceRestored && _manifestGuard?.Blocked == false;
+    private readonly List<Button> _mutationButtons = new();
     private RetiredStorageInventory.Result? _storageSnapshot;
 
     private void RenderStorageInventory()
@@ -145,9 +148,11 @@ public sealed partial class MainWindow : Window
         StorageInventoryText.Text = (_storageSnapshot?.LocalizedSummary(tr) ??
             (tr ? "Depolama özeti henüz yok." : "No storage snapshot yet.")) +
             (_storageGate.Stale ? (tr ? " Özet güncel olmayabilir." : " Snapshot may be stale.") : "") +
-            (_manifestGuard?.Blocked == true ? (tr ? " Kayıt engellendi; çalışma alanını yeniden açın." : " Saving blocked; reopen workspace.") : "");
+            (_manifestGuard?.Blocked == true ? (tr ? " Salt okunur mod: kayıt engellendi; çalışma alanını yeniden açın." : " Read-only mode: saving blocked; reopen workspace.") : "");
         RefreshStorageButton.Content = tr ? "Depolamayı yenile" : "Refresh storage";
         RefreshStorageButton.IsEnabled = !_busy && _workspaceRestored;
+        AddImagesButton.IsEnabled = CanMutate;
+        if (_manifestGuard?.Blocked != false) foreach (var button in _mutationButtons) button.IsEnabled = false;
     }
 
     private async void RefreshStorage_Click(object sender, RoutedEventArgs e)
@@ -277,7 +282,9 @@ public sealed partial class MainWindow : Window
         try
         {
             var before = await Task.Run(() => StorageManifestSnapshot.Read(ManifestPath));
-            var startupInventory = new RetiredStorageInventory.Result(new Dictionary<string, int>(), 0, 0);
+            var startupInventory = before == null
+                ? await Task.Run(() => RetiredStorageInventory.Inspect(_privateRoot, Array.Empty<string>()))
+                : new RetiredStorageInventory.Result(new Dictionary<string, int>(), 0, 0);
             if (before != null)
             {
                 var restoredIds = _pages.Select(p => Path.GetFileNameWithoutExtension(p.FileName))
@@ -335,7 +342,7 @@ public sealed partial class MainWindow : Window
 
     private async void AddImages_Click(object sender, RoutedEventArgs e)
     {
-        if (_busy) return;
+        if (!CanMutate) return;
         var picker = new FileOpenPicker();
         picker.FileTypeFilter.Add(".jpg");
         picker.FileTypeFilter.Add(".jpeg");
@@ -343,7 +350,7 @@ public sealed partial class MainWindow : Window
         WinRT.Interop.InitializeWithWindow.Initialize(
             picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
         var picked = await picker.PickMultipleFilesAsync();
-        if (picked is null || picked.Count == 0 || _busy || !_workspaceRestored) return;
+        if (picked is null || picked.Count == 0 || !CanMutate) return;
         SetBusy(true, "Görseller uygulama içine kopyalanıyor…");
         int imported = 0, refused = 0;
         var previous = _pages.ToArray();
@@ -501,6 +508,7 @@ public sealed partial class MainWindow : Window
     private async Task RenderPagesAsync()
     {
         PageStack.Children.Clear();
+        _mutationButtons.Clear();
         var lang = _uiPrefs.Language;
         var cardTokens = ThemeColorTokens.ForEffectiveTheme(CurrentEffectiveTheme());
         PageCount.Text = AppStrings.Format(StringKey.PageCount, lang, _pages.Count);
@@ -541,26 +549,27 @@ public sealed partial class MainWindow : Window
             });
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
             int selected = index;
-            var up = new Button { Content = "↑", IsEnabled = index > 0 };
+            var up = new Button { Content = "↑", IsEnabled = _manifestGuard?.Blocked == false && index > 0 };
             up.Click += async (_, _) => await MovePageAsync(selected, selected - 1);
-            var down = new Button { Content = "↓", IsEnabled = index < _pages.Count - 1 };
+            var down = new Button { Content = "↓", IsEnabled = _manifestGuard?.Blocked == false && index < _pages.Count - 1 };
             down.Click += async (_, _) => await MovePageAsync(selected, selected + 1);
-            var delete = new Button { Content = AppStrings.Get(StringKey.DeletePage, lang) };
+            var delete = new Button { Content = AppStrings.Get(StringKey.DeletePage, lang), IsEnabled = _manifestGuard?.Blocked == false };
             delete.Click += async (_, _) => await RemovePageAsync(selected);
             buttons.Children.Add(up);
             buttons.Children.Add(down);
             buttons.Children.Add(delete);
             controls.Children.Add(buttons);
             var editButtons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-            var rotate = new Button { Content = AppStrings.Get(StringKey.Rotate90, lang) };
+            var rotate = new Button { Content = AppStrings.Get(StringKey.Rotate90, lang), IsEnabled = _manifestGuard?.Blocked == false };
             rotate.Click += async (_, _) => await RotatePageAsync(selected);
-            var reset = new Button { Content = AppStrings.Get(StringKey.ResetRotation, lang), IsEnabled = page.RotationDegrees != 0 };
+            var reset = new Button { Content = AppStrings.Get(StringKey.ResetRotation, lang), IsEnabled = _manifestGuard?.Blocked == false && page.RotationDegrees != 0 };
             reset.Click += async (_, _) => await ResetPageRotationAsync(selected);
             editButtons.Children.Add(rotate);
             editButtons.Children.Add(reset);
-            var crop = new Button { Content = AppStrings.Get(StringKey.Crop4Corners, lang) };
+            var crop = new Button { Content = AppStrings.Get(StringKey.Crop4Corners, lang), IsEnabled = _manifestGuard?.Blocked == false };
             crop.Click += async (_, _) => await EditQuadAsync(selected);
             editButtons.Children.Add(crop);
+            _mutationButtons.AddRange(new[] { up, down, delete, rotate, reset, crop });
             controls.Children.Add(editButtons);
             var exportButtons = new StackPanel {
                 Orientation = Orientation.Horizontal, Spacing = 8
@@ -582,7 +591,7 @@ public sealed partial class MainWindow : Window
 
     private async Task EditQuadAsync(int index)
     {
-        if (_busy || index < 0 || index >= _pages.Count) return;
+        if (!CanMutate || index < 0 || index >= _pages.Count) return;
         var page = _pages[index];
         var file = await StorageFile.GetFileFromPathAsync(
             Path.Combine(_privateRoot, page.FileName));
@@ -691,7 +700,7 @@ public sealed partial class MainWindow : Window
             return;
         }
         int current = _pages.FindIndex(p => p.FileName == page.FileName);
-        if (current < 0 || _busy) return;
+        if (current < 0 || !CanMutate) return;
         await CommitWorkspaceEditAsync(
             () => _pages[current] = _pages[current] with { Quad = draft },
             draft.IsFullFrame ? "Dört-köşe kırpma sıfırlandı."
@@ -700,7 +709,7 @@ public sealed partial class MainWindow : Window
 
     private async Task MovePageAsync(int from, int to)
     {
-        if (_busy || from < 0 || from >= _pages.Count || to < 0 || to >= _pages.Count || from == to) return;
+        if (!CanMutate || from < 0 || from >= _pages.Count || to < 0 || to >= _pages.Count || from == to) return;
         await CommitWorkspaceEditAsync(() =>
         {
             var page = _pages[from];
@@ -711,7 +720,7 @@ public sealed partial class MainWindow : Window
 
     private async Task RotatePageAsync(int index)
     {
-        if (_busy || index < 0 || index >= _pages.Count) return;
+        if (!CanMutate || index < 0 || index >= _pages.Count) return;
         var rotation = PageRotationRecipe.Clockwise(_pages[index].RotationDegrees);
         await CommitWorkspaceEditAsync(
             () => _pages[index] = _pages[index] with { RotationDegrees = rotation },
@@ -720,7 +729,7 @@ public sealed partial class MainWindow : Window
 
     private async Task ResetPageRotationAsync(int index)
     {
-        if (_busy || index < 0 || index >= _pages.Count) return;
+        if (!CanMutate || index < 0 || index >= _pages.Count) return;
         await CommitWorkspaceEditAsync(
             () => _pages[index] = _pages[index] with { RotationDegrees = 0 },
             $"Sayfa {index + 1}: orijinal yönde.");
@@ -728,7 +737,7 @@ public sealed partial class MainWindow : Window
 
     private async Task RemovePageAsync(int index)
     {
-        if (_busy || index < 0 || index >= _pages.Count) return;
+        if (!CanMutate || index < 0 || index >= _pages.Count) return;
         SetBusy(true);
         var page = _pages[index];
         try

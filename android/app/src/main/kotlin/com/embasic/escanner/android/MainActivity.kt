@@ -125,7 +125,7 @@ class MainActivity : Activity() {
     }
 
     private fun applyHistory(undo: Boolean) {
-        if (busy || !(if (undo) history.undo() else history.redo())) return
+        if (!canMutate || !(if (undo) history.undo() else history.redo())) return
         val previous = pages.toList()
         val previousRetired = retiredPages.toMap()
         val originals = retiredPages + pages.associateBy { it.id }
@@ -160,6 +160,7 @@ class MainActivity : Activity() {
     private val storageGate = StorageRefreshGate()
     private var manifestGuard: ManifestCacheWriteGuard? = null
     private var manifestWriteBlocked by mutableStateOf(false)
+    private val canMutate get() = !busy && !manifestWriteBlocked && manifestGuard != null && workspaceLease != null && !isDestroyed && !isFinishing
 
     private fun refreshStorageInventory() {
         if (busy || workspaceLease == null || isDestroyed || isFinishing) return
@@ -276,7 +277,7 @@ class MainActivity : Activity() {
                         Text(AppStrings.get(StringKey.WORKSPACE_SUBTITLE, lang),
                             style = MaterialTheme.typography.bodySmall)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { openImages() }, enabled = !busy) {
+                            Button(onClick = { openImages() }, enabled = canMutate) {
                                 Text(AppStrings.get(StringKey.ADD_IMAGES, lang))
                             }
                             OutlinedButton(onClick = { choosePdf() },
@@ -285,15 +286,15 @@ class MainActivity : Activity() {
                             }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = { applyHistory(true) }, enabled = !busy && canUndo) {
+                            OutlinedButton(onClick = { applyHistory(true) }, enabled = canMutate && canUndo) {
                                 Text(if (lang == AppLanguage.TR) "Geri al" else "Undo")
                             }
-                            OutlinedButton(onClick = { applyHistory(false) }, enabled = !busy && canRedo) {
+                            OutlinedButton(onClick = { applyHistory(false) }, enabled = canMutate && canRedo) {
                                 Text(if (lang == AppLanguage.TR) "Yinele" else "Redo")
                             }
                         }
                         Text(status, style = MaterialTheme.typography.bodySmall)
-                        if (manifestWriteBlocked) Text(if (lang == AppLanguage.TR) "Kayıt engellendi; yeniden açmadan değişiklik kaydedilemez." else "Saving blocked; reopen before saving changes.", color = MaterialTheme.colorScheme.error)
+                        if (manifestWriteBlocked) Text(if (lang == AppLanguage.TR) "Salt okunur mod: kayıt engellendi; çalışma alanını yeniden açın." else "Read-only mode: saving blocked; reopen workspace.", color = MaterialTheme.colorScheme.error)
                         Text(storageSnapshot?.summary(lang == AppLanguage.TR)
                             ?: if (lang == AppLanguage.TR) "Depolama özeti henüz yok." else "No storage snapshot yet.",
                             style = MaterialTheme.typography.bodySmall)
@@ -340,28 +341,28 @@ class MainActivity : Activity() {
                                                 style = MaterialTheme.typography.labelSmall)
                                             Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                                                 OutlinedButton(
-                                                    enabled = !busy && index > 0,
+                                                    enabled = canMutate && index > 0,
                                                     onClick = { movePage(index, index - 1) }
                                                 ) { Text("↑") }
                                                 OutlinedButton(
-                                                    enabled = !busy && index < pages.lastIndex,
+                                                    enabled = canMutate && index < pages.lastIndex,
                                                     onClick = { movePage(index, index + 1) }
                                                 ) { Text("↓") }
-                                                OutlinedButton(enabled = !busy,
+                                                OutlinedButton(enabled = canMutate,
                                                     onClick = { removePage(index) }) {
                                                     Text(AppStrings.get(StringKey.DELETE_PAGE, lang))
                                                 }
                                             }
                                             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                                OutlinedButton(enabled = !busy,
+                                                OutlinedButton(enabled = canMutate,
                                                     onClick = { rotatePage(index) }) {
                                                     Text(AppStrings.get(StringKey.ROTATE_90, lang))
                                                 }
-                                                OutlinedButton(enabled = !busy && page.rotationDegrees != 0,
+                                                OutlinedButton(enabled = canMutate && page.rotationDegrees != 0,
                                                     onClick = { resetRotation(index) }) {
                                                     Text(AppStrings.get(StringKey.RESET_ROTATION, lang))
                                                 }
-                                                OutlinedButton(enabled = !busy,
+                                                OutlinedButton(enabled = canMutate,
                                                     onClick = { editingPageId = page.id }) {
                                                     Text(AppStrings.get(StringKey.CROP_4_CORNERS, lang))
                                                 }
@@ -387,7 +388,7 @@ class MainActivity : Activity() {
                             style = MaterialTheme.typography.labelSmall)
                     }
                     val editing = pages.firstOrNull { it.id == editingPageId }
-                    if (editing != null) {
+                    if (editing != null && !manifestWriteBlocked) {
                         QuadDialog(editing, onCancel = { editingPageId = null },
                             onApply = { candidate ->
                                 setQuad(editing.id, candidate)
@@ -475,6 +476,7 @@ class MainActivity : Activity() {
     }
 
     private fun openImages() {
+        if (!canMutate) return
         val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "image/*"
@@ -530,6 +532,7 @@ class MainActivity : Activity() {
         if (resultCode != RESULT_OK || data == null || busy) return
         when (requestCode) {
             REQUEST_IMPORT -> {
+                if (!canMutate) return
                 val selected = mutableListOf<Uri>()
                 data.data?.let(selected::add)
                 data.clipData?.let { clip ->
@@ -880,7 +883,7 @@ class MainActivity : Activity() {
     }
 
     private fun setQuad(id: String, quad: PageQuadRecipe) {
-        if (busy) return
+        if (!canMutate) return
         val index = pages.indexOfFirst { it.id == id }
         if (index < 0) return
         val previous = pages[index]
@@ -972,7 +975,7 @@ class MainActivity : Activity() {
     }
 
     private fun movePage(from: Int, to: Int) {
-        if (busy || from !in pages.indices || to !in pages.indices || from == to) return
+        if (!canMutate || from !in pages.indices || to !in pages.indices || from == to) return
         pages.add(to, pages.removeAt(from))
         if (!persistOrder()) { pages.add(from, pages.removeAt(to)); return }
         recordHistory()
@@ -980,7 +983,7 @@ class MainActivity : Activity() {
     }
 
     private fun rotatePage(index: Int) {
-        if (busy || index !in pages.indices) return
+        if (!canMutate || index !in pages.indices) return
         val current = pages[index]
         pages[index] = current.copy(
             rotationDegrees = PageRotationRecipe.clockwise(current.rotationDegrees))
@@ -990,7 +993,7 @@ class MainActivity : Activity() {
     }
 
     private fun resetRotation(index: Int) {
-        if (busy || index !in pages.indices) return
+        if (!canMutate || index !in pages.indices) return
         val previous = pages[index]
         pages[index] = previous.copy(rotationDegrees = PageRotationRecipe.reset())
         if (!persistOrder()) { pages[index] = previous; return }
@@ -999,7 +1002,7 @@ class MainActivity : Activity() {
     }
 
     private fun removePage(index: Int) {
-        if (busy || index !in pages.indices) return
+        if (!canMutate || index !in pages.indices) return
         val removed = pages.removeAt(index)
         retiredPages[removed.id] = removed
         if (!persistOrder(durable = true)) { pages.add(index, removed); retiredPages.remove(removed.id); return }

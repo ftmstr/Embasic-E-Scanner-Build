@@ -1201,4 +1201,21 @@ try
 }
 finally { Directory.Delete(saveRoot, true); }
 Console.WriteLine("PASS: TUR076 optimistic manifest save conflict preservation");
+var orphanRoot = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+Directory.CreateDirectory(orphanRoot);
+try
+{
+    string a = "00000000-0000-0000-0000-000000000001.jpg";
+    string b = "00000000-0000-0000-0000-000000000002.png";
+    string c = "00000000-0000-0000-0000-000000000003.jpg";
+    string sha = new string('0', 64);
+    foreach (var name in new[] { a, b, c, "other.jpg" }) File.WriteAllBytes(Path.Combine(orphanRoot, name), new byte[] { 1, 2, 3 });
+    var result = UnreferencedOriginalInventory.Inspect(orphanRoot, new[] { a + ":" + sha, RetiredAssetJournal.Encode(b, sha) });
+    Require(result.Count == 1 && result.Bytes == 3 && !result.Incomplete, "unreferenced original candidate");
+    Require(UnreferencedOriginalInventory.Inspect(orphanRoot, new[] { "broken" }).Incomplete &&
+        UnreferencedOriginalInventory.Inspect(orphanRoot, new[] { "broken" }).Count == 0, "malformed manifest fails closed");
+    Require(File.Exists(Path.Combine(orphanRoot, c)), "candidate preserved");
+}
+finally { Directory.Delete(orphanRoot, true); }
+Console.WriteLine("PASS: TUR077 read-only unreferenced original inventory");
 return 0;

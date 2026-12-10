@@ -251,7 +251,7 @@ internal class WorkspaceLease private constructor(
 
 // Advisory snapshot only: never grants cleanup permission. Logical bytes, not disk allocation.
 internal object RetiredStorageInventory {
-    data class Result(val counts: Map<String, Int>, val bytes: Long, val omitted: Int) {
+    data class Result(val counts: Map<String, Int>, val bytes: Long, val omitted: Int, val unreferenced: UnreferencedOriginalInventory.Result? = null) {
         val warning get() = bytes >= 256L * 1024 * 1024 || omitted > 0 ||
             counts.any { (key, value) -> key != "match" && value > 0 }
         fun summary(tr: Boolean = true): String {
@@ -259,10 +259,11 @@ internal object RetiredStorageInventory {
                 else listOf("Matching SHA", "Changed", "Missing", "Linked", "Unknown")
             val keys = listOf("match", "changed", "missing", "linked", "unknown")
             val detail = keys.zip(labels).joinToString(", ") { (key, label) -> "$label: ${counts[key] ?: 0}" }
-            return if (tr) "Emekli dosyalar: $bytes B (gözlenen mantıksal boyut); $detail; taranmadı=$omitted. " +
+            val base = if (tr) "Emekli dosyalar: $bytes B (gözlenen mantıksal boyut); $detail; taranmadı=$omitted. " +
                 (if (warning) "Depolama kontrolü gerekli. " else "") + "Silme yok."
             else "Retired files: $bytes B (observed logical size); $detail; not scanned=$omitted. " +
                 (if (warning) "Storage review required. " else "") + "No deletion."
+            return base + (unreferenced?.let { if (tr) " Referanssız aday: ${it.count}, ${it.bytes} B; eksik tarama=${it.incomplete}." else " Unreferenced candidates: ${it.count}, ${it.bytes} B; partial=${it.incomplete}." } ?: "")
         }
     }
 
@@ -318,7 +319,7 @@ internal object RetiredStorageInventory {
         val known = candidates.size
         val omitted = (known - 512).coerceAtLeast(0) +
             if (known == 0 && manifest.lineSequence().any { it.startsWith(RetiredAssetJournal.PREFIX) }) 1 else 0
-        return Result(counts, bytes, omitted)
+        return Result(counts, bytes, omitted, UnreferencedOriginalInventory.inspect(root, manifest))
     }
 }
 
@@ -358,4 +359,50 @@ internal class ManifestCacheWriteGuard(initial: String?) {
     }
     fun committed(next: String) { if (!blocked) expected = next }
     fun fail() { blocked = true }
+}
+
+// Advisory metadata only; never a deletion or restore authorization.
+internal object UnreferencedOriginalInventory {
+    data class Result(val count: Int, val bytes: Long, val incomplete: Boolean)
+    fun inspect(root: java.nio.file.Path, manifest: String): Result {
+        var count = 0
+        var bytes = 0L
+        var incomplete = false
+        val noFollow = java.nio.file.LinkOption.NOFOLLOW_LINKS
+        fun attrs(path: java.nio.file.Path) = java.nio.file.Files.readAttributes(path,
+            java.nio.file.attribute.BasicFileAttributes::class.java, noFollow)
+        return try {
+            if (manifest.length > 4 * 1024 * 1024 || manifest.toByteArray(Charsets.UTF_8).size > 4 * 1024 * 1024)
+                return Result(0, 0, true)
+            val referenced = mutableSetOf<String>()
+            for (row in manifest.lineSequence().filter { it.isNotBlank() }) {
+                val name = if (row.startsWith(RetiredAssetJournal.PREFIX)) {
+                    RetiredAssetJournal.parse(row)?.first ?: return Result(0, 0, true)
+                } else {
+                    val fields = row.split(':')
+                    if (fields.size !in 2..4 || RetiredAssetJournal.parse("#retired:${fields[0]}:${fields[1]}") == null ||
+                        PageRotationRecipe.parsePersisted(fields.getOrNull(2)) == null ||
+                        PageQuadRecipe.parse(fields.getOrNull(3)) == null) return Result(0, 0, true)
+                    fields[0]
+                }
+                referenced.add(name.substringBefore('.').lowercase(java.util.Locale.ROOT))
+            }
+            if (!generateSequence(root.toAbsolutePath().normalize()) { it.parent }
+                    .all { attrs(it).isDirectory && !attrs(it).isSymbolicLink }) return Result(0, 0, true)
+            java.nio.file.Files.newDirectoryStream(root).use { entries ->
+                var visited = 0
+                for (path in entries) {
+                    if (++visited > 512) { incomplete = true; break }
+                    val name = path.fileName.toString()
+                    if (RetiredAssetJournal.parse("#retired:$name:" + "0".repeat(64)) == null ||
+                        name.substringBefore('.').lowercase(java.util.Locale.ROOT) in referenced) continue
+                    val a = attrs(path)
+                    if (!a.isRegularFile || a.isSymbolicLink) { incomplete = true; continue }
+                    bytes = Math.addExact(bytes, a.size())
+                    count++
+                }
+            }
+            Result(count, bytes, incomplete)
+        } catch (_: Exception) { Result(count, bytes, true) }
+    }
 }

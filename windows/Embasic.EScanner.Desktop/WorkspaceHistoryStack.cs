@@ -242,7 +242,7 @@ internal static class WorkspaceLease
 // Advisory snapshot only: never grants cleanup permission. Logical bytes, not disk allocation.
 internal static class RetiredStorageInventory
 {
-    internal sealed record Result(Dictionary<string, int> Counts, long Bytes, int Omitted)
+    internal sealed record Result(Dictionary<string, int> Counts, long Bytes, int Omitted, UnreferencedOriginalInventory.Result? Unreferenced = null)
     {
         internal bool Warning => Bytes >= 256L * 1024 * 1024 || Omitted > 0 ||
             Counts.Any(pair => pair.Key != "match" && pair.Value > 0);
@@ -253,11 +253,12 @@ internal static class RetiredStorageInventory
             string[] labels = tr ? ["Eşleşen SHA", "Değişmiş", "Eksik", "Bağlantı", "Belirsiz"]
                 : ["Matching SHA", "Changed", "Missing", "Linked", "Unknown"];
             string detail = string.Join(", ", keys.Zip(labels, (key, label) => $"{label}: {Counts.GetValueOrDefault(key)}"));
-            return tr
+            string summary = tr
                 ? $"Emekli dosyalar: {Bytes} B (gözlenen mantıksal boyut); {detail}; taranmadı={Omitted}. " +
                     (Warning ? "Depolama kontrolü gerekli. " : "") + "Silme yok."
                 : $"Retired files: {Bytes} B (observed logical size); {detail}; not scanned={Omitted}. " +
                     (Warning ? "Storage review required. " : "") + "No deletion.";
+            return summary + (Unreferenced is null ? "" : tr ? $" Referanssız aday: {Unreferenced.Count}, {Unreferenced.Bytes} B; eksik tarama={Unreferenced.Incomplete}." : $" Unreferenced candidates: {Unreferenced.Count}, {Unreferenced.Bytes} B; partial={Unreferenced.Incomplete}.");
         }
     }
 
@@ -316,7 +317,7 @@ internal static class RetiredStorageInventory
         }
         int omitted = Math.Max(0, candidates.Count - 512) +
             (candidates.Count == 0 && rows.Any(row => row.StartsWith(RetiredAssetJournal.Prefix, StringComparison.Ordinal)) ? 1 : 0);
-        return new Result(counts, bytes, omitted);
+        return new Result(counts, bytes, omitted, UnreferencedOriginalInventory.Inspect(root, rows));
     }
 }
 
@@ -401,5 +402,53 @@ internal sealed class ManifestWriteGuard
             _expected = next;
         }
         catch { Blocked = true; throw; }
+    }
+}
+
+// No file contents opened; only bounded metadata observations.
+internal static class UnreferencedOriginalInventory
+{
+    internal sealed record Result(int Count, long Bytes, bool Incomplete);
+    internal static Result Inspect(string root, IEnumerable<string> manifest)
+    {
+        int count = 0; long bytes = 0; bool incomplete = false;
+        try
+        {
+            var referenced = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var row in manifest.Where(row => !string.IsNullOrWhiteSpace(row)))
+            {
+                string name;
+                if (row.StartsWith(RetiredAssetJournal.Prefix, StringComparison.Ordinal))
+                {
+                    if (!RetiredAssetJournal.TryParse(row, out name, out _)) return new Result(0, 0, true);
+                }
+                else
+                {
+                    var fields = row.Split(':');
+                    if (fields.Length is not (2 or 3 or 4) ||
+                        !RetiredAssetJournal.TryParse(RetiredAssetJournal.Prefix + fields[0] + ":" + fields[1], out name, out _) ||
+                        !PageRotationRecipe.TryParse(fields.Length >= 3 ? fields[2] : null, out _) ||
+                        !PageQuadRecipe.TryParse(fields.Length == 4 ? fields[3] : null, out _)) return new Result(0, 0, true);
+                }
+                referenced.Add(Path.GetFileNameWithoutExtension(name));
+            }
+            for (DirectoryInfo? dir = new(Path.GetFullPath(root)); dir != null; dir = dir.Parent)
+                if (!dir.Exists || dir.Attributes.HasFlag(FileAttributes.ReparsePoint)) return new Result(0, 0, true);
+            int visited = 0;
+            foreach (var path in Directory.EnumerateFileSystemEntries(root))
+            {
+                if (++visited > 512) { incomplete = true; break; }
+                var name = Path.GetFileName(path);
+                if (!RetiredAssetJournal.TryParse(RetiredAssetJournal.Prefix + name + ":" + new string('0', 64), out _, out _) ||
+                    referenced.Contains(Path.GetFileNameWithoutExtension(name))) continue;
+                var attr = File.GetAttributes(path);
+                if ((attr & (FileAttributes.ReparsePoint | FileAttributes.Directory | FileAttributes.Device)) != 0)
+                { incomplete = true; continue; }
+                bytes = checked(bytes + new FileInfo(path).Length);
+                count++;
+            }
+            return new Result(count, bytes, incomplete);
+        }
+        catch { return new Result(count, bytes, true); }
     }
 }
