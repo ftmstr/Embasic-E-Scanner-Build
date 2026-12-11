@@ -186,8 +186,7 @@ internal static class RetiredAssetJournal
         var active = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var retired = new Dictionary<string, string>(StringComparer.Ordinal);
         var identities = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        long manifestBytes = 0;
-            foreach (var row in manifest)
+        foreach (var row in manifest.Where(row => !string.IsNullOrWhiteSpace(row)))
         {
             if (row.StartsWith(Prefix, StringComparison.Ordinal))
             {
@@ -434,7 +433,8 @@ internal static class UnreferencedOriginalInventory
         try
         {
             var referenced = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var row in manifest.Where(row => !string.IsNullOrWhiteSpace(row)))
+            long manifestBytes = 0;
+            foreach (var row in manifest)
             {
                 if (row.Length > 4 * 1024 * 1024) return new Result(0, 0, true);
                 manifestBytes += System.Text.Encoding.UTF8.GetByteCount(row) + 1L;
