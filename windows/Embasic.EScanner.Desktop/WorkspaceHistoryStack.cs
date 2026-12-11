@@ -258,7 +258,7 @@ internal static class RetiredStorageInventory
                     (Warning ? "Depolama kontrolü gerekli. " : "") + "Silme yok."
                 : $"Retired files: {Bytes} B (observed logical size); {detail}; not scanned={Omitted}. " +
                     (Warning ? "Storage review required. " : "") + "No deletion.";
-            return summary + (Unreferenced is null ? "" : tr ? $" Referanssız aday: {Unreferenced.Count}, {Unreferenced.Bytes} B; eksik tarama={Unreferenced.Incomplete}; gözlenen SHA-256={Unreferenced.Observed}/{Unreferenced.Details?.Count ?? 0} (kimlik doğrulaması değil)." : $" Unreferenced candidates: {Unreferenced.Count}, {Unreferenced.Bytes} B; partial={Unreferenced.Incomplete}; observed SHA-256={Unreferenced.Observed}/{Unreferenced.Details?.Count ?? 0} (not authentication).") + (Unreferenced?.Details?.Count > 0 ? "\n" + Unreferenced.DetailText(tr) : "");
+            return summary + (Unreferenced is null ? "" : tr ? $" Referanssız aday: {Unreferenced.Count}, {Unreferenced.Bytes} B; eksik tarama={Unreferenced.Incomplete}; gözlenen SHA-256={Unreferenced.Observed}/{Unreferenced.Details?.Count ?? 0} (kimlik doğrulaması değil)." : $" Unreferenced candidates: {Unreferenced.Count}, {Unreferenced.Bytes} B; partial={Unreferenced.Incomplete}; observed SHA-256={Unreferenced.Observed}/{Unreferenced.Details?.Count ?? 0} (not authentication).");
         }
     }
 

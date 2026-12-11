@@ -1259,4 +1259,13 @@ try
 }
 finally { Directory.Delete(budgetRoot, true); }
 Console.WriteLine("PASS: TUR079 aggregate SHA budget and localized details");
+var boundaryRoot = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+Directory.CreateDirectory(boundaryRoot);
+try
+{
+    Require(!UnreferencedOriginalInventory.Inspect(boundaryRoot, new[] { new string(' ', 4 * 1024 * 1024 - 1) }).Incomplete, "exact normalized manifest limit");
+    Require(UnreferencedOriginalInventory.Inspect(boundaryRoot, new[] { new string(' ', 4 * 1024 * 1024) }).Incomplete, "normalized manifest limit exceeded");
+}
+finally { Directory.Delete(boundaryRoot, true); }
+Console.WriteLine("PASS: TUR080 normalized manifest boundary");
 return 0;

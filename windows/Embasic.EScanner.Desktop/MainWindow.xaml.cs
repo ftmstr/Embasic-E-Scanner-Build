@@ -149,6 +149,9 @@ public sealed partial class MainWindow : Window
             (tr ? "Depolama özeti henüz yok." : "No storage snapshot yet.")) +
             (_storageGate.Stale ? (tr ? " Özet güncel olmayabilir." : " Snapshot may be stale.") : "") +
             (_manifestGuard?.Blocked == true ? (tr ? " Salt okunur mod: kayıt engellendi; çalışma alanını yeniden açın." : " Read-only mode: saving blocked; reopen workspace.") : "");
+        var detail = _storageSnapshot?.Unreferenced?.DetailText(tr) ?? "";
+        StorageDetailText.Text = detail.Length == 0 ? "" : (tr ? "Aday ayrıntıları (salt okunur)\n" : "Candidate details (read-only)\n") + detail;
+        StorageDetailScroll.Visibility = detail.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         RefreshStorageButton.Content = tr ? "Depolamayı yenile" : "Refresh storage";
         RefreshStorageButton.IsEnabled = !_busy && _workspaceRestored;
         AddImagesButton.IsEnabled = CanMutate;

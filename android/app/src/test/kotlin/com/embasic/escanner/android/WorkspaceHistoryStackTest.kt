@@ -6,6 +6,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WorkspaceHistoryStackTest {
+    @Test fun normalizedManifestBoundary() {
+        val root = java.nio.file.Files.createTempDirectory("manifest-bound")
+        try {
+            assertFalse(UnreferencedOriginalInventory.inspect(root, " ".repeat(4 * 1024 * 1024 - 1)).incomplete)
+            assertTrue(UnreferencedOriginalInventory.inspect(root, " ".repeat(4 * 1024 * 1024)).incomplete)
+        } finally { root.toFile().deleteRecursively() }
+    }
+
     @Test fun aggregateHashBudgetAndLocalizedDetails() {
         val root = java.nio.file.Files.createTempDirectory("orphan-budget")
         try {

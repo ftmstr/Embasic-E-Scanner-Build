@@ -263,7 +263,7 @@ internal object RetiredStorageInventory {
                 (if (warning) "Depolama kontrolü gerekli. " else "") + "Silme yok."
             else "Retired files: $bytes B (observed logical size); $detail; not scanned=$omitted. " +
                 (if (warning) "Storage review required. " else "") + "No deletion."
-            return base + (unreferenced?.let { if (tr) " Referanssız aday: ${it.count}, ${it.bytes} B; eksik tarama=${it.incomplete}; gözlenen SHA-256=${it.observed}/${it.details.size} (kimlik doğrulaması değil)." else " Unreferenced candidates: ${it.count}, ${it.bytes} B; partial=${it.incomplete}; observed SHA-256=${it.observed}/${it.details.size} (not authentication)." } ?: "") + (unreferenced?.detailText(tr)?.takeIf { it.isNotEmpty() }?.let { "\n$it" } ?: "")
+            return base + (unreferenced?.let { if (tr) " Referanssız aday: ${it.count}, ${it.bytes} B; eksik tarama=${it.incomplete}; gözlenen SHA-256=${it.observed}/${it.details.size} (kimlik doğrulaması değil)." else " Unreferenced candidates: ${it.count}, ${it.bytes} B; partial=${it.incomplete}; observed SHA-256=${it.observed}/${it.details.size} (not authentication)." } ?: "")
         }
     }
 
@@ -390,7 +390,11 @@ internal object UnreferencedOriginalInventory {
             if (manifest.length > 4 * 1024 * 1024 || manifest.toByteArray(Charsets.UTF_8).size > 4 * 1024 * 1024)
                 return Result(0, 0, true)
             val referenced = mutableSetOf<String>()
-            for (row in manifest.lineSequence().filter { it.isNotBlank() }) {
+            var rowBytes = 0L
+            for (row in manifest.lineSequence()) {
+                rowBytes += row.toByteArray(Charsets.UTF_8).size + 1L
+                if (rowBytes > 4L * 1024 * 1024) return Result(0, 0, true)
+                if (row.isBlank()) continue
                 val name = if (row.startsWith(RetiredAssetJournal.PREFIX)) {
                     RetiredAssetJournal.parse(row)?.first ?: return Result(0, 0, true)
                 } else {
