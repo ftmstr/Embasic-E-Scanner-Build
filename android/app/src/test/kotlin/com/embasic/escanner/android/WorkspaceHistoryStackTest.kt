@@ -6,6 +6,25 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WorkspaceHistoryStackTest {
+    @Test fun aggregateHashBudgetAndLocalizedDetails() {
+        val root = java.nio.file.Files.createTempDirectory("orphan-budget")
+        try {
+            for (i in 1..5) {
+                val name = "00000000-0000-0000-0000-${i.toString().padStart(12, '0')}.jpg"
+                java.io.RandomAccessFile(root.resolve(name).toFile(), "rw").use { it.setLength(8L * 1024 * 1024) }
+            }
+            val result = UnreferencedOriginalInventory.inspect(root, "")
+            assertEquals(5, result.count)
+            assertEquals(4, result.observed)
+            assertEquals(1, result.details.count { it.state == "budget" && it.sha256 == null })
+            assertTrue(result.incomplete)
+            assertTrue(result.detailText(true).contains("Okuma bütçesi"))
+            assertTrue(result.detailText(false).contains("Read budget"))
+            assertTrue(UnreferencedOriginalInventory.inspect(root, " ".repeat(4 * 1024 * 1024 + 1)).incomplete)
+            assertEquals(5, root.toFile().listFiles()!!.size)
+        } finally { root.toFile().deleteRecursively() }
+    }
+
     @Test fun boundedUnreferencedHashObservations() {
         val root = java.nio.file.Files.createTempDirectory("orphan-hash")
         fun name(i: Int) = "00000000-0000-0000-0000-${i.toString().padStart(12, '0')}.jpg"

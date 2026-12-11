@@ -263,7 +263,7 @@ internal object RetiredStorageInventory {
                 (if (warning) "Depolama kontrolü gerekli. " else "") + "Silme yok."
             else "Retired files: $bytes B (observed logical size); $detail; not scanned=$omitted. " +
                 (if (warning) "Storage review required. " else "") + "No deletion."
-            return base + (unreferenced?.let { if (tr) " Referanssız aday: ${it.count}, ${it.bytes} B; eksik tarama=${it.incomplete}; gözlenen SHA-256=${it.observed}/${it.details.size} (kimlik doğrulaması değil)." else " Unreferenced candidates: ${it.count}, ${it.bytes} B; partial=${it.incomplete}; observed SHA-256=${it.observed}/${it.details.size} (not authentication)." } ?: "")
+            return base + (unreferenced?.let { if (tr) " Referanssız aday: ${it.count}, ${it.bytes} B; eksik tarama=${it.incomplete}; gözlenen SHA-256=${it.observed}/${it.details.size} (kimlik doğrulaması değil)." else " Unreferenced candidates: ${it.count}, ${it.bytes} B; partial=${it.incomplete}; observed SHA-256=${it.observed}/${it.details.size} (not authentication)." } ?: "") + (unreferenced?.detailText(tr)?.takeIf { it.isNotEmpty() }?.let { "\n$it" } ?: "")
         }
     }
 
@@ -366,6 +366,16 @@ internal object UnreferencedOriginalInventory {
     data class Candidate(val name: String, val bytes: Long, val state: String, val sha256: String? = null)
     data class Result(val count: Int, val bytes: Long, val incomplete: Boolean, val details: List<Candidate> = emptyList()) {
         val observed get() = details.count { it.sha256 != null }
+        fun detailText(tr: Boolean): String = details.take(16).joinToString("\n") { candidate ->
+            val status = when (candidate.state) {
+                "observed" -> if (tr) "Gözlendi" else "Observed"
+                "oversize" -> if (tr) "Boyut sınırı" else "Size limit"
+                "budget" -> if (tr) "Okuma bütçesi" else "Read budget"
+                "linked" -> if (tr) "Bağlantı" else "Linked"
+                else -> if (tr) "Belirsiz" else "Unknown"
+            }
+            "${candidate.name} — ${candidate.bytes} B — $status — ${candidate.sha256 ?: "—"}"
+        }
     }
     fun inspect(root: java.nio.file.Path, manifest: String): Result {
         var count = 0

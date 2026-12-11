@@ -1241,4 +1241,22 @@ try
 }
 finally { Directory.Delete(hashRoot, true); }
 Console.WriteLine("PASS: TUR078 bounded unreferenced SHA observations");
+var budgetRoot = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+Directory.CreateDirectory(budgetRoot);
+try
+{
+    for (int i = 1; i <= 5; i++)
+    {
+        using var file = File.Create(Path.Combine(budgetRoot, $"00000000-0000-0000-0000-{i:D12}.jpg"));
+        file.SetLength(8L * 1024 * 1024);
+    }
+    var observed = UnreferencedOriginalInventory.Inspect(budgetRoot, Array.Empty<string>());
+    Require(observed.Count == 5 && observed.Observed == 4 && observed.Incomplete, "aggregate read budget");
+    Require(observed.Details!.Count(x => x.State == "budget" && x.Sha256 == null) == 1, "budget skipped hash");
+    Require(observed.DetailText(true).Contains("Okuma bütçesi") && observed.DetailText(false).Contains("Read budget"), "localized details");
+    Require(UnreferencedOriginalInventory.Inspect(budgetRoot, new[] { new string(' ', 4 * 1024 * 1024 + 1) }).Incomplete, "manifest bound");
+    Require(Directory.GetFiles(budgetRoot).Length == 5, "originals preserved");
+}
+finally { Directory.Delete(budgetRoot, true); }
+Console.WriteLine("PASS: TUR079 aggregate SHA budget and localized details");
 return 0;

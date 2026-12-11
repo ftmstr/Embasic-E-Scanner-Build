@@ -186,7 +186,8 @@ internal static class RetiredAssetJournal
         var active = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var retired = new Dictionary<string, string>(StringComparer.Ordinal);
         var identities = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var row in manifest.Where(row => !string.IsNullOrWhiteSpace(row)))
+        long manifestBytes = 0;
+            foreach (var row in manifest)
         {
             if (row.StartsWith(Prefix, StringComparison.Ordinal))
             {
@@ -258,7 +259,7 @@ internal static class RetiredStorageInventory
                     (Warning ? "Depolama kontrolü gerekli. " : "") + "Silme yok."
                 : $"Retired files: {Bytes} B (observed logical size); {detail}; not scanned={Omitted}. " +
                     (Warning ? "Storage review required. " : "") + "No deletion.";
-            return summary + (Unreferenced is null ? "" : tr ? $" Referanssız aday: {Unreferenced.Count}, {Unreferenced.Bytes} B; eksik tarama={Unreferenced.Incomplete}; gözlenen SHA-256={Unreferenced.Observed}/{Unreferenced.Details?.Count ?? 0} (kimlik doğrulaması değil)." : $" Unreferenced candidates: {Unreferenced.Count}, {Unreferenced.Bytes} B; partial={Unreferenced.Incomplete}; observed SHA-256={Unreferenced.Observed}/{Unreferenced.Details?.Count ?? 0} (not authentication).");
+            return summary + (Unreferenced is null ? "" : tr ? $" Referanssız aday: {Unreferenced.Count}, {Unreferenced.Bytes} B; eksik tarama={Unreferenced.Incomplete}; gözlenen SHA-256={Unreferenced.Observed}/{Unreferenced.Details?.Count ?? 0} (kimlik doğrulaması değil)." : $" Unreferenced candidates: {Unreferenced.Count}, {Unreferenced.Bytes} B; partial={Unreferenced.Incomplete}; observed SHA-256={Unreferenced.Observed}/{Unreferenced.Details?.Count ?? 0} (not authentication).") + (Unreferenced?.Details?.Count > 0 ? "\n" + Unreferenced.DetailText(tr) : "");
         }
     }
 
@@ -412,6 +413,18 @@ internal static class UnreferencedOriginalInventory
     internal sealed record Result(int Count, long Bytes, bool Incomplete, IReadOnlyList<Candidate>? Details = null)
     {
         internal int Observed => Details?.Count(x => x.Sha256 != null) ?? 0;
+        internal string DetailText(bool tr) => string.Join("\n", (Details ?? Array.Empty<Candidate>()).Take(16).Select(candidate =>
+        {
+            string status = candidate.State switch
+            {
+                "observed" => tr ? "Gözlendi" : "Observed",
+                "oversize" => tr ? "Boyut sınırı" : "Size limit",
+                "budget" => tr ? "Okuma bütçesi" : "Read budget",
+                "linked" => tr ? "Bağlantı" : "Linked",
+                _ => tr ? "Belirsiz" : "Unknown"
+            };
+            return $"{candidate.Name} — {candidate.Bytes} B — {status} — {candidate.Sha256 ?? "—"}";
+        }));
     }
     internal static Result Inspect(string root, IEnumerable<string> manifest)
     {
@@ -423,6 +436,10 @@ internal static class UnreferencedOriginalInventory
             var referenced = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var row in manifest.Where(row => !string.IsNullOrWhiteSpace(row)))
             {
+                if (row.Length > 4 * 1024 * 1024) return new Result(0, 0, true);
+                manifestBytes += System.Text.Encoding.UTF8.GetByteCount(row) + 1L;
+                if (manifestBytes > 4 * 1024 * 1024) return new Result(0, 0, true);
+                if (string.IsNullOrWhiteSpace(row)) continue;
                 string name;
                 if (row.StartsWith(RetiredAssetJournal.Prefix, StringComparison.Ordinal))
                 {
