@@ -163,6 +163,7 @@ class MainActivity : Activity() {
     private var busy by mutableStateOf(true)
     private var storageSnapshot by mutableStateOf<RetiredStorageInventory.Result?>(null)
     private var storageStale by mutableStateOf(true)
+    private var candidateDetailsExpanded by mutableStateOf(false)
     private val storageGate = StorageRefreshGate()
     private var manifestGuard: ManifestCacheWriteGuard? = null
     private var manifestWriteBlocked by mutableStateOf(false)
@@ -182,7 +183,10 @@ class MainActivity : Activity() {
                 if (manifestGuard?.permits(currentOrder) != true) manifestWriteBlocked = true
                 val same = currentOrder.orEmpty() == manifest
                 val accepted = storageGate.complete(ticket, same, result != null)
-                if (accepted) storageSnapshot = result
+                if (accepted) {
+                    storageSnapshot = result
+                    candidateDetailsExpanded = storageGate.detailsExpanded
+                }
                 storageStale = storageGate.stale
                 busy = false
             }
@@ -305,9 +309,11 @@ class MainActivity : Activity() {
                             ?: if (lang == AppLanguage.TR) "Depolama özeti henüz yok." else "No storage snapshot yet.",
                             style = MaterialTheme.typography.bodySmall)
                         val candidateDetail = storageSnapshot?.unreferenced?.detailText(lang == AppLanguage.TR).orEmpty()
-                        var candidateDetailsExpanded by remember(storageSnapshot) { mutableStateOf(false) }
                         if (candidateDetail.isNotEmpty()) {
-                            OutlinedButton(onClick = { candidateDetailsExpanded = !candidateDetailsExpanded }) {
+                            OutlinedButton(onClick = {
+                                storageGate.toggleDetails(candidateDetail.isNotEmpty())
+                                candidateDetailsExpanded = storageGate.detailsExpanded
+                            }) {
                                 Text(if (lang == AppLanguage.TR) {
                                     if (candidateDetailsExpanded) "Aday ayrıntılarını gizle" else "Aday ayrıntılarını göster"
                                 } else {

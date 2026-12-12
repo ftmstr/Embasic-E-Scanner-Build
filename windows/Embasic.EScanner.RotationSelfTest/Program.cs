@@ -1281,4 +1281,15 @@ try
 }
 finally { Directory.Delete(boundaryRoot, true); }
 Console.WriteLine("PASS: TUR080 normalized manifest boundary");
+var disclosureGate = new StorageRefreshGate();
+disclosureGate.ToggleDetails(false);
+Require(!disclosureGate.DetailsExpanded, "empty inventory cannot expand");
+disclosureGate.ToggleDetails(true);
+Require(disclosureGate.DetailsExpanded, "details open");
+Require(!disclosureGate.Complete(disclosureGate.Begin()!, true, false) && disclosureGate.DetailsExpanded, "failed refresh preserves details");
+var invalidatedDisclosure = disclosureGate.Begin()!;
+disclosureGate.Invalidate();
+Require(!disclosureGate.Complete(invalidatedDisclosure, true, true) && disclosureGate.DetailsExpanded, "invalidated refresh preserves details");
+Require(disclosureGate.Complete(disclosureGate.Begin()!, true, true) && !disclosureGate.DetailsExpanded, "accepted refresh closes details");
+Console.WriteLine("PASS: TUR083 inventory disclosure refresh parity");
 return 0;

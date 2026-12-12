@@ -329,6 +329,11 @@ internal sealed class StorageRefreshGate
     private bool _invalidated, _closed;
     internal bool Stale { get; private set; } = true;
     internal bool Refreshing => _active != null;
+    internal bool DetailsExpanded { get; private set; }
+    internal void ToggleDetails(bool hasDetails)
+    {
+        if (!_closed) DetailsExpanded = hasDetails && !DetailsExpanded;
+    }
     internal Ticket? Begin()
     {
         if (_closed || _active != null) return null;
@@ -342,6 +347,7 @@ internal sealed class StorageRefreshGate
         if (_closed || !ReferenceEquals(_active, ticket)) return false;
         _active = null;
         Stale = _invalidated || !sameManifest || !success;
+        if (!Stale) DetailsExpanded = false;
         return !Stale;
     }
     internal void Close() { _closed = true; _active = null; Stale = true; }

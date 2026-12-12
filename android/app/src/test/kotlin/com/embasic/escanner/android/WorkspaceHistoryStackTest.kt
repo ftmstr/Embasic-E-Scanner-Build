@@ -6,6 +6,22 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WorkspaceHistoryStackTest {
+    @Test fun acceptedRefreshClosesDetailsEvenWithEquivalentInventory() {
+        val gate = StorageRefreshGate()
+        gate.toggleDetails(false)
+        assertFalse(gate.detailsExpanded)
+        gate.toggleDetails(true)
+        assertTrue(gate.detailsExpanded)
+        assertFalse(gate.complete(checkNotNull(gate.begin()), true, false))
+        assertTrue(gate.detailsExpanded)
+        val invalidated = checkNotNull(gate.begin())
+        gate.invalidate()
+        assertFalse(gate.complete(invalidated, true, true))
+        assertTrue(gate.detailsExpanded)
+        assertTrue(gate.complete(checkNotNull(gate.begin()), true, true))
+        assertFalse(gate.detailsExpanded)
+    }
+
     @Test fun multilineManifestUsesUtf8AndIgnoresTerminalSeparator() {
         val root = java.nio.file.Files.createTempDirectory("manifest-multiline")
         try {

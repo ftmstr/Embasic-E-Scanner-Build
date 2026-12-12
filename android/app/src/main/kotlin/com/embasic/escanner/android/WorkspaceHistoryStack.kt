@@ -332,6 +332,11 @@ internal class StorageRefreshGate {
     var stale = true
         private set
     val refreshing get() = active != null
+    var detailsExpanded = false
+        private set
+    fun toggleDetails(hasDetails: Boolean) {
+        if (!closed) detailsExpanded = hasDetails && !detailsExpanded
+    }
     fun begin(): Ticket? {
         if (closed || active != null) return null
         invalidated = false
@@ -343,6 +348,7 @@ internal class StorageRefreshGate {
         if (closed || active !== ticket) return false
         active = null
         stale = invalidated || !sameManifest || !success
+        if (!stale) detailsExpanded = false
         return !stale
     }
     fun close() { closed = true; active = null; stale = true }
