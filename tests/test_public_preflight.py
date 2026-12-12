@@ -4,6 +4,7 @@ import importlib.util
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from xml.etree import ElementTree
 
 MODULE = Path(__file__).resolve().parents[1] / 'scripts' / 'public_preflight.py'
 spec = importlib.util.spec_from_file_location('escanner_public_preflight', MODULE)
@@ -116,6 +117,45 @@ class TestPreflight(unittest.TestCase):
                 mod.OFFICIAL_WRAPPER_SHA256 + '\\n')
             self.assertEqual(mod.audit(Path(d))['gates'][-1]['status'], 'BLOCKED')
 
+
+
+class TestInventoryAccessibilityWiring(unittest.TestCase):
+    """Source checks. Keyboard and assistive technology acceptance require a device."""
+
+    ROOT = Path(__file__).resolve().parents[1]
+
+    def test_android_inventory_warning_and_disclosure_semantics(self):
+        source = (self.ROOT / 'android/app/src/main/kotlin/com/embasic/escanner/android/MainActivity.kt').read_text(encoding='utf-8')
+        start = source.index('Text(storageSnapshot?.summary(')
+        end = source.index('refreshStorageInventory() },', start)
+        inventory = source[start:end]
+        self.assertLess(inventory.index('liveRegion = LiveRegionMode.Polite'),
+                        inventory.index('storageGate.toggleDetails('))
+        self.assertIn('storageSnapshot != null && storageStale', inventory)
+        self.assertIn('stateDescription =', inventory)
+        self.assertIn('candidateDetail.isNotEmpty() && candidateDetailsExpanded', inventory)
+        self.assertIn('heading()', inventory)
+        self.assertIn('.verticalScroll(rememberScrollState()).focusable()', inventory)
+
+    def test_winui_inventory_warning_and_keyboard_order(self):
+        desktop = self.ROOT / 'windows/Embasic.EScanner.Desktop'
+        xaml_ns = '{http://schemas.microsoft.com/winfx/2006/xaml}'
+        tree = ElementTree.parse(desktop / 'MainWindow.xaml')
+        warning, toggle, details, refresh = (
+            'StorageFreshnessText', 'ToggleStorageDetailsButton',
+            'StorageDetailScroll', 'RefreshStorageButton',
+        )
+        elements = {node.attrib[xaml_ns + 'Name']: node for node in tree.iter()
+                    if xaml_ns + 'Name' in node.attrib}
+        names = list(elements)
+        self.assertEqual(sorted((warning, toggle, details, refresh), key=names.index),
+                         [warning, toggle, details, refresh])
+        self.assertEqual(elements[warning].get('AutomationProperties.LiveSetting'), 'Polite')
+        self.assertEqual(elements[details].get('IsTabStop'), 'True')
+        self.assertEqual(elements[details].get('Visibility'), 'Collapsed')
+        code = (desktop / 'MainWindow.xaml.cs').read_text(encoding='utf-8')
+        self.assertIn('SetName(StorageDetailScroll, detailLabel)', code)
+        self.assertIn('_storageSnapshot != null && _storageGate.Stale', code)
 
 if __name__ == '__main__':
     unittest.main()
