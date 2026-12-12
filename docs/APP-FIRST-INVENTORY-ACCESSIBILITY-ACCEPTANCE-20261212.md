@@ -8,7 +8,7 @@ Android (TalkBack ve fiziksel klavye) ve Windows (Narrator ve klavye) için ayr�
 | 2. Açma ve kapatma | Aday içeren sentetik envanterde klavyeyle düğmeye gidin. Enter veya Boşluk ile açın. Ayrıntılara ilerleyip kaydırın. Düğmeye dönüp kapatın. | Düğmenin etiketi eylemi belirtir. Açık liste klavyeyle erişilebilir. Kapalı liste odak sırasında bulunmaz. |
 | 3. Ekran okuyucu | Düğmeyi açıp kapatın ve açık listeye ilerleyin. | Uygun yerelleştirilmiş düğme etiketi, ayrıntı başlığı ve salt okunur içerik duyulur. Android durum bilgisi açık/kapalı değişir. |
 | 4. Eski envanter | Önceki sonuç görünürken güvenli sentetik bir yenilemenin başarısız veya geçersiz olması durumunu gözlemleyin. | Uyarı, ayrıntılardan önce görünür. Ekran okuyucu duyurusu ayrı kaydedilir. Açık liste korunur. |
-| 5. Başarılı yenileme | Geçerli envanteri yeniden yükleyin. | Uyarı kalkar ve liste kapanır. Odak görünür bir denetimde kalır. |
+| 5. Başarılı yenileme | Geçerli envanteri yeniden yükleyin. | Uyarı kalkar ve liste kapanır. Odak ayrıntılardaysa aç/kapat düğmesine, aday kalmadıysa yenileme düğmesine gider. Başka bir denetimdeki odak yerinde kalır. |
 | 6. Yerelleştirme | 2–5. kontrolleri TR ve EN için tekrarlayın. | Başlık, eylem ve uyarı seçilen dilde sunulur. |
 
 Her kontrol için PASS, FAIL veya NOT RUN kaydedin. Yalnız gözlenen davranışı doğrulanmış sayın. Kaynak kontrolleri yerleşimi ve işaretlemeyi, birim ve başsız testler yenileme durumunu kapsar. Ekran okuyucu duyurusu, odak akışı ve gerçek arayüz davranışı cihazda doğrulanır. Fiziksel kabul bu turda NOT RUN.

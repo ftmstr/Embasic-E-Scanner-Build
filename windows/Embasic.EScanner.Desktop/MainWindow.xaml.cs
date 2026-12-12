@@ -159,9 +159,27 @@ public sealed partial class MainWindow : Window
         ToggleStorageDetailsButton.Content = tr
             ? (_storageGate.DetailsExpanded ? "Aday ayrıntılarını gizle" : "Aday ayrıntılarını göster")
             : (_storageGate.DetailsExpanded ? "Hide candidate details" : "Show candidate details");
-        StorageDetailScroll.Visibility = detail.Length != 0 && _storageGate.DetailsExpanded ? Visibility.Visible : Visibility.Collapsed;
         RefreshStorageButton.Content = tr ? "Depolamayı yenile" : "Refresh storage";
         RefreshStorageButton.IsEnabled = !_busy && _workspaceRestored;
+        bool showDetails = detail.Length != 0 && _storageGate.DetailsExpanded;
+        if (!showDetails && StorageDetailScroll.Visibility == Visibility.Visible &&
+            StorageDetailScroll.XamlRoot is XamlRoot root)
+        {
+            var focused = Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(root) as DependencyObject;
+            while (focused is UIElement element)
+            {
+                if (ReferenceEquals(element, StorageDetailScroll))
+                {
+                    if (ToggleStorageDetailsButton.Visibility == Visibility.Visible)
+                        ToggleStorageDetailsButton.Focus(FocusState.Keyboard);
+                    else if (RefreshStorageButton.IsEnabled)
+                        RefreshStorageButton.Focus(FocusState.Keyboard);
+                    break;
+                }
+                focused = VisualTreeHelper.GetParent(element);
+            }
+        }
+        StorageDetailScroll.Visibility = showDetails ? Visibility.Visible : Visibility.Collapsed;
         AddImagesButton.IsEnabled = CanMutate;
         if (_manifestGuard?.Blocked != false) foreach (var button in _mutationButtons) button.IsEnabled = false;
     }

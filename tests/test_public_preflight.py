@@ -127,7 +127,7 @@ class TestInventoryAccessibilityWiring(unittest.TestCase):
     def test_android_inventory_warning_and_disclosure_semantics(self):
         source = (self.ROOT / 'android/app/src/main/kotlin/com/embasic/escanner/android/MainActivity.kt').read_text(encoding='utf-8')
         start = source.index('Text(storageSnapshot?.summary(')
-        end = source.index('refreshStorageInventory() },', start)
+        end = source.index('if (busy) Text(AppStrings.get(StringKey.STATUS_BUSY', start)
         inventory = source[start:end]
         self.assertLess(inventory.index('liveRegion = LiveRegionMode.Polite'),
                         inventory.index('storageGate.toggleDetails('))
@@ -135,6 +135,10 @@ class TestInventoryAccessibilityWiring(unittest.TestCase):
         self.assertIn('stateDescription =', inventory)
         self.assertIn('candidateDetail.isNotEmpty() && candidateDetailsExpanded', inventory)
         self.assertIn('heading()', inventory)
+        self.assertIn('candidateDetailsFocused = it.hasFocus', inventory)
+        self.assertIn('Modifier.focusRequester(disclosureFocus)', inventory)
+        self.assertIn('Modifier.focusRequester(refreshFocus)', inventory)
+        self.assertIn('else refreshFocus.requestFocus()', inventory)
         self.assertIn('.verticalScroll(rememberScrollState()).focusable()', inventory)
 
     def test_winui_inventory_warning_and_keyboard_order(self):
@@ -156,6 +160,10 @@ class TestInventoryAccessibilityWiring(unittest.TestCase):
         code = (desktop / 'MainWindow.xaml.cs').read_text(encoding='utf-8')
         self.assertIn('SetName(StorageDetailScroll, detailLabel)', code)
         self.assertIn('_storageSnapshot != null && _storageGate.Stale', code)
+        self.assertIn('FocusManager.GetFocusedElement(root)', code)
+        self.assertLess(code.index('ToggleStorageDetailsButton.Focus(FocusState.Keyboard)'),
+                        code.index('StorageDetailScroll.Visibility = showDetails'))
+        self.assertIn('RefreshStorageButton.Focus(FocusState.Keyboard)', code)
 
 if __name__ == '__main__':
     unittest.main()

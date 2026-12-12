@@ -17,6 +17,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.focusable
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.stateDescription
@@ -50,6 +53,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -167,6 +171,8 @@ class MainActivity : Activity() {
     private var storageSnapshot by mutableStateOf<RetiredStorageInventory.Result?>(null)
     private var storageStale by mutableStateOf(true)
     private var candidateDetailsExpanded by mutableStateOf(false)
+    private var candidateDetailsFocused = false
+    private var returnCandidateFocus by mutableStateOf(false)
     private val storageGate = StorageRefreshGate()
     private var manifestGuard: ManifestCacheWriteGuard? = null
     private var manifestWriteBlocked by mutableStateOf(false)
@@ -187,6 +193,7 @@ class MainActivity : Activity() {
                 val same = currentOrder.orEmpty() == manifest
                 val accepted = storageGate.complete(ticket, same, result != null)
                 if (accepted) {
+                    returnCandidateFocus = candidateDetailsExpanded && candidateDetailsFocused
                     storageSnapshot = result
                     candidateDetailsExpanded = storageGate.detailsExpanded
                 }
@@ -322,13 +329,16 @@ class MainActivity : Activity() {
                             minLines = 1
                         )
                         val candidateDetail = storageSnapshot?.unreferenced?.detailText(lang == AppLanguage.TR).orEmpty()
+                        val disclosureFocus = remember { FocusRequester() }
+                        val refreshFocus = remember { FocusRequester() }
                         if (candidateDetail.isNotEmpty()) {
                             OutlinedButton(
                                 onClick = {
+                                    returnCandidateFocus = candidateDetailsExpanded && candidateDetailsFocused
                                     storageGate.toggleDetails(candidateDetail.isNotEmpty())
                                     candidateDetailsExpanded = storageGate.detailsExpanded
                                 },
-                                modifier = Modifier.semantics {
+                                modifier = Modifier.focusRequester(disclosureFocus).semantics {
                                     stateDescription = if (lang == AppLanguage.TR) {
                                         if (candidateDetailsExpanded) "Açık" else "Kapalı"
                                     } else {
@@ -348,10 +358,19 @@ class MainActivity : Activity() {
                                 modifier = Modifier.semantics { heading() },
                                 style = MaterialTheme.typography.bodySmall)
                             Text(candidateDetail, modifier = Modifier.fillMaxWidth().heightIn(max = 96.dp)
+                                .onFocusChanged { candidateDetailsFocused = it.hasFocus }
                                 .verticalScroll(rememberScrollState()).focusable(), style = MaterialTheme.typography.bodySmall)
                         }
-                        OutlinedButton(onClick = { refreshStorageInventory() }, enabled = !busy) {
+                        OutlinedButton(onClick = { refreshStorageInventory() }, enabled = !busy,
+                            modifier = Modifier.focusRequester(refreshFocus)) {
                             Text(if (lang == AppLanguage.TR) "Depolamayı yenile" else "Refresh storage")
+                        }
+                        LaunchedEffect(returnCandidateFocus, busy) {
+                            if (returnCandidateFocus && !busy) {
+                                returnCandidateFocus = false
+                                if (candidateDetail.isNotEmpty()) disclosureFocus.requestFocus()
+                                else refreshFocus.requestFocus()
+                            }
                         }
                         if (busy) Text(AppStrings.get(StringKey.STATUS_BUSY, lang),
                             color = MaterialTheme.colorScheme.primary)
