@@ -22,6 +22,18 @@ class WorkspaceHistoryStackTest {
         assertFalse(gate.detailsExpanded)
     }
 
+    @Test fun refreshMarksAnAcceptedInventoryStaleUntilAnotherResultIsAccepted() {
+        val gate = StorageRefreshGate()
+        assertTrue(gate.complete(checkNotNull(gate.begin()), true, true))
+        assertFalse(gate.stale)
+        val pending = checkNotNull(gate.begin())
+        assertTrue(gate.stale)
+        assertFalse(gate.complete(pending, false, true))
+        assertTrue(gate.stale)
+        assertTrue(gate.complete(checkNotNull(gate.begin()), true, true))
+        assertFalse(gate.stale)
+    }
+
     @Test fun multilineManifestUsesUtf8AndIgnoresTerminalSeparator() {
         val root = java.nio.file.Files.createTempDirectory("manifest-multiline")
         try {

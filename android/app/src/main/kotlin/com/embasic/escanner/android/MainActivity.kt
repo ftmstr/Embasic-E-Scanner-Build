@@ -16,7 +16,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.focusable
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.Canvas
@@ -308,12 +311,31 @@ class MainActivity : Activity() {
                         Text(storageSnapshot?.summary(lang == AppLanguage.TR)
                             ?: if (lang == AppLanguage.TR) "Depolama özeti henüz yok." else "No storage snapshot yet.",
                             style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            if (storageSnapshot != null && storageStale) {
+                                if (lang == AppLanguage.TR) "Gösterilen envanter eski olabilir. Depolamayı yenileyin."
+                                else "The displayed inventory may be out of date. Refresh storage."
+                            } else "",
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                            color = MaterialTheme.colorScheme.tertiary,
+                            style = MaterialTheme.typography.bodySmall,
+                            minLines = 1
+                        )
                         val candidateDetail = storageSnapshot?.unreferenced?.detailText(lang == AppLanguage.TR).orEmpty()
                         if (candidateDetail.isNotEmpty()) {
-                            OutlinedButton(onClick = {
-                                storageGate.toggleDetails(candidateDetail.isNotEmpty())
-                                candidateDetailsExpanded = storageGate.detailsExpanded
-                            }) {
+                            OutlinedButton(
+                                onClick = {
+                                    storageGate.toggleDetails(candidateDetail.isNotEmpty())
+                                    candidateDetailsExpanded = storageGate.detailsExpanded
+                                },
+                                modifier = Modifier.semantics {
+                                    stateDescription = if (lang == AppLanguage.TR) {
+                                        if (candidateDetailsExpanded) "Açık" else "Kapalı"
+                                    } else {
+                                        if (candidateDetailsExpanded) "Expanded" else "Collapsed"
+                                    }
+                                }
+                            ) {
                                 Text(if (lang == AppLanguage.TR) {
                                     if (candidateDetailsExpanded) "Aday ayrıntılarını gizle" else "Aday ayrıntılarını göster"
                                 } else {
@@ -328,8 +350,6 @@ class MainActivity : Activity() {
                             Text(candidateDetail, modifier = Modifier.fillMaxWidth().heightIn(max = 96.dp)
                                 .verticalScroll(rememberScrollState()).focusable(), style = MaterialTheme.typography.bodySmall)
                         }
-                        if (storageStale) Text(if (lang == AppLanguage.TR) "Özet güncel olmayabilir." else "Snapshot may be stale.",
-                            style = MaterialTheme.typography.bodySmall)
                         OutlinedButton(onClick = { refreshStorageInventory() }, enabled = !busy) {
                             Text(if (lang == AppLanguage.TR) "Depolamayı yenile" else "Refresh storage")
                         }

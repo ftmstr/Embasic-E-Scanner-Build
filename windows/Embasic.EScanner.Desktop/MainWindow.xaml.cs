@@ -147,8 +147,10 @@ public sealed partial class MainWindow : Window
         bool tr = _uiPrefs.Language == AppLanguage.Tr;
         StorageInventoryText.Text = (_storageSnapshot?.LocalizedSummary(tr) ??
             (tr ? "Depolama özeti henüz yok." : "No storage snapshot yet.")) +
-            (_storageGate.Stale ? (tr ? " Özet güncel olmayabilir." : " Snapshot may be stale.") : "") +
             (_manifestGuard?.Blocked == true ? (tr ? " Salt okunur mod: kayıt engellendi; çalışma alanını yeniden açın." : " Read-only mode: saving blocked; reopen workspace.") : "");
+        StorageFreshnessText.Text = _storageSnapshot != null && _storageGate.Stale
+            ? (tr ? "Gösterilen envanter eski olabilir. Depolamayı yenileyin." : "The displayed inventory may be out of date. Refresh storage.")
+            : "";
         var detail = _storageSnapshot?.Unreferenced?.DetailText(tr) ?? "";
         var detailLabel = tr ? "Aday ayrıntıları (salt okunur)" : "Candidate details (read-only)";
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(StorageDetailScroll, detailLabel);

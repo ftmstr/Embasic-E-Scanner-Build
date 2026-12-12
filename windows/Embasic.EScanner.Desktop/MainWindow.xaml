@@ -39,6 +39,7 @@
         <StackPanel Grid.Row="3" Spacing="4" Margin="0,14,0,0">
             <TextBlock x:Name="StatusText" TextWrapping="Wrap" Text="Yerel çalışma alanı yükleniyor…"/>
             <TextBlock x:Name="StorageInventoryText" TextWrapping="Wrap"/>
+            <TextBlock x:Name="StorageFreshnessText" TextWrapping="Wrap" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite"/>
             <Button x:Name="ToggleStorageDetailsButton" Click="ToggleStorageDetails_Click" Visibility="Collapsed"/>
             <ScrollViewer x:Name="StorageDetailScroll" IsTabStop="True" MaxHeight="96" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
                 <TextBlock x:Name="StorageDetailText" TextWrapping="Wrap"/>
