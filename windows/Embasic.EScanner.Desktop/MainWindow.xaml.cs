@@ -197,6 +197,7 @@ public sealed partial class MainWindow : Window
         var ticket = _storageGate.Begin();
         if (ticket == null) return;
         SetBusy(true);
+        bool ownsCompletion = false;
         try
         {
             var result = await Task.Run(() =>
@@ -205,7 +206,8 @@ public sealed partial class MainWindow : Window
                 var inventory = RetiredStorageInventory.Inspect(_privateRoot, StorageManifestSnapshot.Lines(before));
                 return (Inventory: inventory, Before: before, Same: StorageManifestSnapshot.Same(before, StorageManifestSnapshot.Read(ManifestPath)));
             });
-            if (_closed) return;
+            if (_closed || !_storageGate.Owns(ticket)) return;
+            ownsCompletion = true;
             _manifestGuard?.Observe(result.Before);
             if (!result.Same) _manifestGuard?.Fail();
             if (_storageGate.Complete(ticket, result.Same, true))
@@ -213,8 +215,14 @@ public sealed partial class MainWindow : Window
                 _storageSnapshot = result.Inventory;
             }
         }
-        catch { _manifestGuard?.Fail(); _storageGate.Complete(ticket, false, false); }
-        finally { if (!_closed) SetBusy(false); }
+        catch
+        {
+            if (_closed || !_storageGate.Owns(ticket)) return;
+            ownsCompletion = true;
+            _manifestGuard?.Fail();
+            _storageGate.Complete(ticket, false, false);
+        }
+        finally { if (ownsCompletion && !_closed) SetBusy(false); }
     }
     private bool _workspaceRestored;
     private UiPreferencesState _uiPrefs = new();

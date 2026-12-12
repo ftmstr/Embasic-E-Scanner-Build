@@ -354,9 +354,10 @@ internal sealed class StorageRefreshGate
         return _active = new Ticket();
     }
     internal void Invalidate() { _invalidated = true; Stale = true; }
+    internal bool Owns(Ticket ticket) => !_closed && ReferenceEquals(_active, ticket);
     internal bool Complete(Ticket ticket, bool sameManifest, bool success)
     {
-        if (_closed || !ReferenceEquals(_active, ticket)) return false;
+        if (!Owns(ticket)) return false;
         _active = null;
         Stale = _invalidated || !sameManifest || !success;
         if (!Stale) DetailsExpanded = false;

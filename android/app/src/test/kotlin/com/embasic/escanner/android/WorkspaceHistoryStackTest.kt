@@ -35,6 +35,33 @@ class WorkspaceHistoryStackTest {
         assertFalse(gate.detailsExpanded)
     }
 
+    @Test fun rejectedRefreshKeepsDetailsOpenAndLateTicketCannotOwnNewRefresh() {
+        val gate = StorageRefreshGate()
+        gate.toggleDetails(true)
+        val earlier = checkNotNull(gate.begin())
+        assertTrue(gate.owns(earlier))
+        assertFalse(gate.complete(earlier, sameManifest = false, success = true))
+        assertTrue(gate.detailsExpanded)
+        assertTrue(gate.stale)
+
+        val current = checkNotNull(gate.begin())
+        assertFalse(gate.owns(earlier))
+        assertFalse(gate.complete(earlier, sameManifest = true, success = true))
+        assertTrue(gate.owns(current))
+        assertTrue(gate.refreshing)
+        assertTrue(gate.detailsExpanded)
+        assertTrue(gate.complete(current, sameManifest = true, success = true))
+        assertFalse(gate.detailsExpanded)
+        assertEquals(InventoryFocusTarget.DISCLOSURE, inventoryFocusTarget(true, true, true))
+
+        gate.toggleDetails(true)
+        val closing = checkNotNull(gate.begin())
+        gate.close()
+        assertFalse(gate.owns(closing))
+        assertFalse(gate.complete(closing, sameManifest = true, success = true))
+        assertTrue(gate.detailsExpanded)
+    }
+
     @Test fun refreshMarksAnAcceptedInventoryStaleUntilAnotherResultIsAccepted() {
         val gate = StorageRefreshGate()
         assertTrue(gate.complete(checkNotNull(gate.begin()), true, true))

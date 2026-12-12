@@ -143,6 +143,9 @@ class TestInventoryAccessibilityWiring(unittest.TestCase):
         self.assertIn('InventoryFocusTarget.DISCLOSURE -> disclosureFocus.requestFocus()', inventory)
         self.assertIn('InventoryFocusTarget.REFRESH -> refreshFocus.requestFocus()', inventory)
         self.assertIn('.verticalScroll(rememberScrollState()).focusable()', inventory)
+        refresh = source[source.index('private fun refreshStorageInventory()'):source.index('private var uiPrefs')]
+        self.assertLess(refresh.index('!storageGate.owns(ticket)'), refresh.index('manifestGuard?.permits'))
+        self.assertLess(refresh.index('if (accepted)'), refresh.index('returnCandidateFocus ='))
 
     def test_winui_inventory_warning_and_keyboard_order(self):
         desktop = self.ROOT / 'windows/Embasic.EScanner.Desktop'
@@ -168,6 +171,9 @@ class TestInventoryAccessibilityWiring(unittest.TestCase):
         self.assertLess(code.index('ToggleStorageDetailsButton.Focus(FocusState.Keyboard)'),
                         code.index('StorageDetailScroll.Visibility = showDetails'))
         self.assertIn('RefreshStorageButton.Focus(FocusState.Keyboard)', code)
+        refresh = code[code.index('private async void RefreshStorage_Click'):code.index('private bool _workspaceRestored;')]
+        self.assertLess(refresh.index('!_storageGate.Owns(ticket)'), refresh.index('_manifestGuard?.Observe'))
+        self.assertIn('finally { if (ownsCompletion && !_closed) SetBusy(false); }', refresh)
 
 if __name__ == '__main__':
     unittest.main()

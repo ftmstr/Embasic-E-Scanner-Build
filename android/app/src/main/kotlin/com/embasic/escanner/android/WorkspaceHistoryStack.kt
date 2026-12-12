@@ -357,8 +357,9 @@ internal class StorageRefreshGate {
         return Ticket().also { active = it }
     }
     fun invalidate() { invalidated = true; stale = true }
+    fun owns(ticket: Ticket): Boolean = !closed && active === ticket
     fun complete(ticket: Ticket, sameManifest: Boolean, success: Boolean): Boolean {
-        if (closed || active !== ticket) return false
+        if (!owns(ticket)) return false
         active = null
         stale = invalidated || !sameManifest || !success
         if (!stale) detailsExpanded = false

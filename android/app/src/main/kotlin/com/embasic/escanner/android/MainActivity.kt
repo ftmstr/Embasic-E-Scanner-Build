@@ -187,7 +187,7 @@ class MainActivity : Activity() {
         io.execute {
             val result = runCatching { RetiredStorageInventory.inspect(assets.toPath(), manifest) }.getOrNull()
             runOnUiThread {
-                if (isDestroyed || isFinishing) return@runOnUiThread
+                if (isDestroyed || isFinishing || !storageGate.owns(ticket)) return@runOnUiThread
                 val currentOrder = preferences.getString("order", null)
                 if (manifestGuard?.permits(currentOrder) != true) manifestWriteBlocked = true
                 val same = currentOrder.orEmpty() == manifest

@@ -1308,4 +1308,24 @@ Require(InventoryFocus.Target(true, true, true) == InventoryFocusTarget.Disclosu
 Require(InventoryFocus.Target(true, false, true) == InventoryFocusTarget.Refresh, "refresh is the fallback");
 Require(InventoryFocus.Target(true, false, false) == InventoryFocusTarget.None, "disabled refresh is not a target");
 Console.WriteLine("PASS: TUR087 inventory collapse focus target matrix (8 cases)");
+var refreshOwnership = new StorageRefreshGate();
+refreshOwnership.ToggleDetails(true);
+var earlierRefresh = refreshOwnership.Begin()!;
+Require(refreshOwnership.Owns(earlierRefresh), "initial refresh owns completion");
+Require(!refreshOwnership.Complete(earlierRefresh, false, true) && refreshOwnership.DetailsExpanded &&
+    refreshOwnership.Stale, "manifest mismatch preserves stale expanded details");
+var currentRefresh = refreshOwnership.Begin()!;
+Require(!refreshOwnership.Owns(earlierRefresh) && !refreshOwnership.Complete(earlierRefresh, true, true),
+    "late completion is rejected");
+Require(refreshOwnership.Owns(currentRefresh) && refreshOwnership.Refreshing && refreshOwnership.DetailsExpanded,
+    "late completion does not consume current refresh or collapse details");
+Require(refreshOwnership.Complete(currentRefresh, true, true) && !refreshOwnership.DetailsExpanded &&
+    InventoryFocus.Target(true, true, true) == InventoryFocusTarget.Disclosure,
+    "accepted refresh collapses and keeps the disclosure focus priority");
+refreshOwnership.ToggleDetails(true);
+var closingRefresh = refreshOwnership.Begin()!;
+refreshOwnership.Close();
+Require(!refreshOwnership.Owns(closingRefresh) && !refreshOwnership.Complete(closingRefresh, true, true) &&
+    refreshOwnership.DetailsExpanded, "closed view rejects completion");
+Console.WriteLine("PASS: TUR088 rejected and late inventory refresh ownership");
 return 0;
