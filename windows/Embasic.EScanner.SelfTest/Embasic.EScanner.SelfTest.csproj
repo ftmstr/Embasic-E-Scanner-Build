@@ -1,1 +1,7 @@
-<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings><TreatWarningsAsErrors>true</TreatWarningsAsErrors></PropertyGroup><ItemGroup><ProjectReference Include="../Embasic.EScanner.Contracts/Embasic.EScanner.Contracts.csproj" /></ItemGroup></Project>
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings><TreatWarningsAsErrors>true</TreatWarningsAsErrors></PropertyGroup><ItemGroup><ProjectReference Include="../Embasic.EScanner.Contracts/Embasic.EScanner.Contracts.csproj" /></ItemGroup>  <ItemGroup>
+    <None Include="../../tests/golden/qr-pairing-v1.tsv" Link="qr-pairing-v1.tsv" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../tests/golden/tls-pinning-v1.tsv" Link="tls-pinning-v1.tsv" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../tests/golden/lan-qr-tls-replay-rotation-v1.tsv" Link="lan-qr-tls-replay-rotation-v1.tsv" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../tests/golden/wire-protocol-cross-stress-v1.tsv" Link="wire-protocol-cross-stress-v1.tsv" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

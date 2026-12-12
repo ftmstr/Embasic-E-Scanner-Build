@@ -1,0 +1,7 @@
+# Embasic E-Scanner IMG-04 deterministic Searchable PDF invisible text layer (Tr 3) traces
+# caseId	pageId	lang	edgeVerdict	strictMode	wordsSpec	emitted	emittedWords	expectedSub1	expectedSub2	expectedMatrix
+SPDF-01	p-01	TR_EN	ACCEPTABLE	false	Fatura@100,100,300,145:92;Şirket@320,100,480,145:90	true	2	(Fatura) Tj	(Sirket) Tj	1 0 0 1 59.50 725.59 Tm
+SPDF-02	p-02	TR	BLURRY	false	Fatura@100,100,300,145:92	false	0			
+SPDF-03	p-03	TR	ACCEPTABLE	false	gurultu@100,100,240,140:30	false	0			
+SPDF-04	p-04	EN	ACCEPTABLE	false	A(1)\B@50,800,250,840:88	true	1	(A\(1\)\\B) Tj		1 0 0 1 29.75 139.77 Tm
+SPDF-05	p-05	TR_EN	ACCEPTABLE	false	Embasic@100,100,260,140:90;leke@270,100,330,140:35;Tarama@350,100,520,140:85	true	2	(Embasic) Tj	(Tarama) Tj	1 0 0 1 208.25 729.17 Tm

@@ -1,0 +1,13 @@
+# caseId	platform	probeId	deviceModelPresent	osBuildPresent	isPhysicalHardware	targetGateId	probePassed	evidenceSha256	metricValue	metricLimit	expectedVerdict	expectedReleaseApproved
+PHY-01	ANDROID	AND_CAMERAX_CAPTURE	false	false	false	AND-01	false		0	500	OPEN_NOT_EXECUTED_IN_SANDBOX	false
+PHY-02	WINDOWS	WIN_HOSTILE_RENAME_OWNER_KILL	false	false	false	WIN-04	false		0	2000	OPEN_NOT_EXECUTED_IN_SANDBOX	false
+PHY-03	ANDROID	AND_CAMERAX_CAPTURE	true	true	true	AND-01	true	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	142	500	ACCEPTED_PHYSICAL_PROBE	false
+PHY-04	ANDROID	AND_SAF_ATOMIC_REPLACE	true	true	true	AND-04	true	bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb	88	1000	ACCEPTED_PHYSICAL_PROBE	false
+PHY-05	ANDROID	AND_PDF_1000P_MEMORY	true	true	true	IMG-04	true	cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc	194	256	ACCEPTED_PHYSICAL_PROBE	false
+PHY-06	WINDOWS	WIN_WINUI3_WORKSPACE_UI	true	true	true	WIN-01	true	dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd	48	300	ACCEPTED_PHYSICAL_PROBE	false
+PHY-07	WINDOWS	WIN_WINRT_PDF_REOPEN	true	true	true	WIN-03	true	eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee	320	1500	ACCEPTED_PHYSICAL_PROBE	false
+PHY-08	WINDOWS	WIN_HOSTILE_RENAME_OWNER_KILL	true	true	true	WIN-04	true	ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff	115	2000	ACCEPTED_PHYSICAL_PROBE	false
+PHY-09	ANDROID	AND_OFFLINE_OCR_LATENCY	true	true	false	IMG-03	true	1111111111111111111111111111111111111111111111111111111111111111	650	2500	REJECTED_EMULATOR_OR_VIRTUAL	false
+PHY-10	ANDROID	AND_PDF_1000P_MEMORY	true	true	true	IMG-04	true	2222222222222222222222222222222222222222222222222222222222222222	312	256	REJECTED_INVALID_EVIDENCE_OR_BUDGET	false
+PHY-11	WINDOWS	WIN_LAN_QR_TLS_HOST	true	false	true	NET-03	true	bad_sha	95	1500	REJECTED_INVALID_EVIDENCE_OR_BUDGET	false
+PHY-12	ANDROID	AND_LAN_QR_TLS_CLIENT	true	true	true	NET-02	false	3333333333333333333333333333333333333333333333333333333333333333	410	1500	REJECTED_PROBE_FAILED	false

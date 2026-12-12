@@ -1,0 +1,2 @@
+# TUR080
+Separate bounded read-only candidate detail display from summary; Android/WinUI scroll up to 96 dp/DIP. Normalized logical row UTF-8 bytes plus one separator per row capped at 4 MiB; Android raw guard and Windows snapshot raw guard remain. Exact threshold test on one logical row. Existing no-follow/reparse protections unchanged; external race and UI physical acceptance not verified. No automatic adoption, restore or deletion. Kotlin/JVM Compose Desktop target, zero cost.
