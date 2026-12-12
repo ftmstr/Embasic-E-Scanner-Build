@@ -139,11 +139,19 @@ class TestInventoryAccessibilityWiring(unittest.TestCase):
         self.assertIn('Modifier.focusRequester(disclosureFocus)', inventory)
         self.assertIn('Modifier.focusRequester(refreshFocus)', inventory)
         self.assertIn('if (returnCandidateFocus && !busy)', inventory)
+        self.assertIn('val refreshAvailable = canRefreshStorage', inventory)
+        self.assertIn('enabled = refreshAvailable', inventory)
+        self.assertIn('returnCandidateFocus, candidateDetail.isNotEmpty(), refreshAvailable', inventory)
         self.assertIn('inventoryFocusTarget(', inventory)
         self.assertIn('InventoryFocusTarget.DISCLOSURE -> disclosureFocus.requestFocus()', inventory)
         self.assertIn('InventoryFocusTarget.REFRESH -> refreshFocus.requestFocus()', inventory)
         self.assertIn('.verticalScroll(rememberScrollState()).focusable()', inventory)
         refresh = source[source.index('private fun refreshStorageInventory()'):source.index('private var uiPrefs')]
+        eligibility = source[source.index('private val canRefreshStorage get()'):source.index('private fun refreshStorageInventory()')]
+        self.assertIn('ownsLease = workspaceLease != null', eligibility)
+        self.assertIn('restored = manifestGuard != null', eligibility)
+        self.assertNotIn('manifestWriteBlocked', eligibility)
+        self.assertIn('if (!canRefreshStorage) return', refresh)
         self.assertLess(refresh.index('!storageGate.owns(ticket)'), refresh.index('manifestGuard?.permits'))
         self.assertLess(refresh.index('if (accepted)'), refresh.index('returnCandidateFocus ='))
 
@@ -171,7 +179,11 @@ class TestInventoryAccessibilityWiring(unittest.TestCase):
         self.assertLess(code.index('ToggleStorageDetailsButton.Focus(FocusState.Keyboard)'),
                         code.index('StorageDetailScroll.Visibility = showDetails'))
         self.assertIn('RefreshStorageButton.Focus(FocusState.Keyboard)', code)
+        self.assertIn('StorageRefreshGate.CanRefresh(_busy, !_closed, _ownsWorkspaceLease, _workspaceRestored)', code)
+        self.assertIn('RefreshStorageButton.IsEnabled = CanRefreshStorage;', code)
+        self.assertIn('ToggleStorageDetailsButton.Visibility == Visibility.Visible, RefreshStorageButton.IsEnabled', code)
         refresh = code[code.index('private async void RefreshStorage_Click'):code.index('private bool _workspaceRestored;')]
+        self.assertIn('if (!CanRefreshStorage) return;', refresh)
         self.assertLess(refresh.index('!_storageGate.Owns(ticket)'), refresh.index('_manifestGuard?.Observe'))
         self.assertIn('finally { if (ownsCompletion && !_closed) SetBusy(false); }', refresh)
 

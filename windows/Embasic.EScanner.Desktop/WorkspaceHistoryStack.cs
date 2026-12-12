@@ -346,6 +346,8 @@ internal sealed class StorageRefreshGate
     {
         if (!_closed) DetailsExpanded = hasDetails && !DetailsExpanded;
     }
+    internal static bool CanRefresh(bool busy, bool workspaceOpen, bool ownsLease, bool restored) =>
+        !busy && workspaceOpen && ownsLease && restored;
     internal Ticket? Begin()
     {
         if (_closed || _active != null) return null;

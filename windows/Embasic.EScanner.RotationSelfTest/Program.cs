@@ -1330,4 +1330,22 @@ Console.WriteLine("PASS: TUR087 inventory collapse focus target matrix (8 cases)
         refreshOwnership.DetailsExpanded, "closed view rejects completion");
     Console.WriteLine("PASS: TUR088 rejected and late inventory refresh ownership");
 }
+{
+    var eligibilityCases = new (bool Busy, bool Open, bool Owned, bool Restored, bool Expected)[]
+    {
+        (false, true, true, true, true),
+        (true, true, true, true, false),
+        (false, false, true, true, false),
+        (false, true, false, true, false),
+        (false, true, true, false, false)
+    };
+    foreach (var state in eligibilityCases)
+    {
+        bool inventoryRefreshAvailable = StorageRefreshGate.CanRefresh(state.Busy, state.Open, state.Owned, state.Restored);
+        Require(inventoryRefreshAvailable == state.Expected, "refresh availability");
+        var inventoryFallbackTarget = state.Expected ? InventoryFocusTarget.Refresh : InventoryFocusTarget.None;
+        Require(InventoryFocus.Target(true, false, inventoryRefreshAvailable) == inventoryFallbackTarget, "refresh focus follows availability");
+    }
+    Console.WriteLine("PASS: TUR089 inventory refresh availability and focus (5 cases)");
+}
 return 0;

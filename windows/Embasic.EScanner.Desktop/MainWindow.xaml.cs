@@ -21,6 +21,7 @@ public sealed partial class MainWindow : Window
     private readonly List<ScanPage> _pages = [];
     // Held for process lifetime so pending async work cannot outlive the lease.
     private static FileStream? _processLease;
+    private readonly bool _ownsWorkspaceLease;
     private WorkspaceHistoryStack _history = new(Array.Empty<WorkspacePageState>());
     private readonly Dictionary<string, ScanPage> _retiredPages = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _recoveredRetirements = new(StringComparer.Ordinal);
@@ -138,6 +139,7 @@ public sealed partial class MainWindow : Window
     private readonly StorageRefreshGate _storageGate = new();
     private ManifestWriteGuard? _manifestGuard;
     private bool CanMutate => !_busy && !_closed && _workspaceRestored && _manifestGuard?.Blocked == false;
+    private bool CanRefreshStorage => StorageRefreshGate.CanRefresh(_busy, !_closed, _ownsWorkspaceLease, _workspaceRestored);
     private readonly List<Button> _mutationButtons = new();
     private RetiredStorageInventory.Result? _storageSnapshot;
 
@@ -160,7 +162,7 @@ public sealed partial class MainWindow : Window
             ? (_storageGate.DetailsExpanded ? "Aday ayrıntılarını gizle" : "Aday ayrıntılarını göster")
             : (_storageGate.DetailsExpanded ? "Hide candidate details" : "Show candidate details");
         RefreshStorageButton.Content = tr ? "Depolamayı yenile" : "Refresh storage";
-        RefreshStorageButton.IsEnabled = !_busy && _workspaceRestored;
+        RefreshStorageButton.IsEnabled = CanRefreshStorage;
         bool showDetails = detail.Length != 0 && _storageGate.DetailsExpanded;
         if (!showDetails && StorageDetailScroll.Visibility == Visibility.Visible &&
             StorageDetailScroll.XamlRoot is XamlRoot root)
@@ -193,7 +195,7 @@ public sealed partial class MainWindow : Window
 
     private async void RefreshStorage_Click(object sender, RoutedEventArgs e)
     {
-        if (_busy || !_workspaceRestored || _closed) return;
+        if (!CanRefreshStorage) return;
         var ticket = _storageGate.Begin();
         if (ticket == null) return;
         SetBusy(true);
@@ -240,6 +242,7 @@ public sealed partial class MainWindow : Window
             AddImagesButton.IsEnabled = false;
             return;
         }
+        _ownsWorkspaceLease = true;
         LoadUiPreferences();
         ApplyLocalizationAndTheme();
         PageStack.Loaded += async (_, _) => await RestoreAsync();

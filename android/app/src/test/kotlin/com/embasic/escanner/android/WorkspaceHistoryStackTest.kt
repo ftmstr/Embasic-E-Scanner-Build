@@ -6,6 +6,23 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WorkspaceHistoryStackTest {
+    @Test fun refreshAvailabilityRequiresIdleOpenOwnedRestoredWorkspace() {
+        val states = listOf(
+            listOf(false, true, true, true) to true,
+            listOf(true, true, true, true) to false,
+            listOf(false, false, true, true) to false,
+            listOf(false, true, false, true) to false,
+            listOf(false, true, true, false) to false
+        )
+        for ((state, expected) in states) {
+            val (busy, open, ownsLease, restored) = state
+            val available = canRefreshStorageInventory(busy, open, ownsLease, restored)
+            assertEquals(expected, available)
+            assertEquals(if (expected) InventoryFocusTarget.REFRESH else InventoryFocusTarget.NONE,
+                inventoryFocusTarget(true, false, available))
+        }
+    }
+
     @Test fun inventoryCollapseReturnsFocusOnlyFromInsideDetails() {
         for (hasCandidates in listOf(false, true)) {
             for (refreshEnabled in listOf(false, true)) {

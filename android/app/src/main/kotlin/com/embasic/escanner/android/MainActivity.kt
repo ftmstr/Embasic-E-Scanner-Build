@@ -178,8 +178,15 @@ class MainActivity : Activity() {
     private var manifestWriteBlocked by mutableStateOf(false)
     private val canMutate get() = !busy && !manifestWriteBlocked && manifestGuard != null && workspaceLease != null && !isDestroyed && !isFinishing
 
+    private val canRefreshStorage get() = canRefreshStorageInventory(
+        busy = busy,
+        workspaceOpen = !isDestroyed && !isFinishing,
+        ownsLease = workspaceLease != null,
+        restored = manifestGuard != null
+    )
+
     private fun refreshStorageInventory() {
-        if (busy || workspaceLease == null || isDestroyed || isFinishing) return
+        if (!canRefreshStorage) return
         val manifest = preferences.getString("order", "").orEmpty()
         val ticket = storageGate.begin() ?: return
         busy = true
@@ -361,14 +368,15 @@ class MainActivity : Activity() {
                                 .onFocusChanged { candidateDetailsFocused = it.hasFocus }
                                 .verticalScroll(rememberScrollState()).focusable(), style = MaterialTheme.typography.bodySmall)
                         }
-                        OutlinedButton(onClick = { refreshStorageInventory() }, enabled = !busy,
+                        val refreshAvailable = canRefreshStorage
+                        OutlinedButton(onClick = { refreshStorageInventory() }, enabled = refreshAvailable,
                             modifier = Modifier.focusRequester(refreshFocus)) {
                             Text(if (lang == AppLanguage.TR) "Depolamayı yenile" else "Refresh storage")
                         }
-                        LaunchedEffect(returnCandidateFocus, busy) {
+                        LaunchedEffect(returnCandidateFocus, busy, refreshAvailable) {
                             if (returnCandidateFocus && !busy) {
                                 val target = inventoryFocusTarget(
-                                    returnCandidateFocus, candidateDetail.isNotEmpty(), !busy
+                                    returnCandidateFocus, candidateDetail.isNotEmpty(), refreshAvailable
                                 )
                                 returnCandidateFocus = false
                                 when (target) {

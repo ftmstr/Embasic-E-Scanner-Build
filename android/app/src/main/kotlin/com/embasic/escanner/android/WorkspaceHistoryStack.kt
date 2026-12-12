@@ -323,6 +323,13 @@ internal object RetiredStorageInventory {
     }
 }
 
+internal fun canRefreshStorageInventory(
+    busy: Boolean,
+    workspaceOpen: Boolean,
+    ownsLease: Boolean,
+    restored: Boolean
+): Boolean = !busy && workspaceOpen && ownsLease && restored
+
 internal enum class InventoryFocusTarget { NONE, DISCLOSURE, REFRESH }
 
 internal fun inventoryFocusTarget(
