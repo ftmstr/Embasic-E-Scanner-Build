@@ -6,6 +6,20 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WorkspaceHistoryStackTest {
+    @Test fun multilineManifestUsesUtf8AndIgnoresTerminalSeparator() {
+        val root = java.nio.file.Files.createTempDirectory("manifest-multiline")
+        try {
+            val multibyte = "\u3000".repeat(100)
+            val padding = " ".repeat(4 * 1024 * 1024 - 302)
+            for (separator in listOf("\n", "\r\n")) {
+                val atLimit = multibyte + separator + padding
+                assertFalse(UnreferencedOriginalInventory.inspect(root, atLimit).incomplete)
+                assertTrue(UnreferencedOriginalInventory.inspect(root, atLimit + " ").incomplete)
+                assertFalse(UnreferencedOriginalInventory.inspect(root, atLimit.dropLast(2) + separator).incomplete)
+            }
+        } finally { root.toFile().deleteRecursively() }
+    }
+
     @Test fun normalizedManifestBoundary() {
         val root = java.nio.file.Files.createTempDirectory("manifest-bound")
         try {

@@ -1263,6 +1263,19 @@ var boundaryRoot = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")
 Directory.CreateDirectory(boundaryRoot);
 try
 {
+    var multibyteRow = new string('\u3000', 100);
+    var paddingRow = new string(' ', StorageManifestSnapshot.MaxBytes - 302);
+    foreach (var separator in new[] { "\n", "\r\n" })
+    {
+        var atLimit = multibyteRow + separator + paddingRow;
+        var snapshotPath = Path.Combine(boundaryRoot, "sample.manifest");
+        File.WriteAllBytes(snapshotPath, System.Text.Encoding.UTF8.GetBytes(atLimit));
+        Require(!UnreferencedOriginalInventory.Inspect(boundaryRoot, StorageManifestSnapshot.Lines(StorageManifestSnapshot.Read(snapshotPath))).Incomplete, "multiline UTF-8 at limit");
+        Require(UnreferencedOriginalInventory.Inspect(boundaryRoot, StorageManifestSnapshot.Lines(System.Text.Encoding.UTF8.GetBytes(atLimit + " "))).Incomplete, "multiline UTF-8 over normalized limit");
+        var terminal = atLimit[..^2] + separator;
+        Require(!UnreferencedOriginalInventory.Inspect(boundaryRoot, StorageManifestSnapshot.Lines(System.Text.Encoding.UTF8.GetBytes(terminal))).Incomplete, "terminal separator does not add a row");
+    }
+    Console.WriteLine("PASS: TUR081 multiline UTF-8 LF/CRLF manifest boundaries");
     Require(!UnreferencedOriginalInventory.Inspect(boundaryRoot, new[] { new string(' ', 4 * 1024 * 1024 - 1) }).Incomplete, "exact normalized manifest limit");
     Require(UnreferencedOriginalInventory.Inspect(boundaryRoot, new[] { new string(' ', 4 * 1024 * 1024) }).Incomplete, "normalized manifest limit exceeded");
 }

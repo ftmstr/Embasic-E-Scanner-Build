@@ -391,20 +391,23 @@ internal object UnreferencedOriginalInventory {
                 return Result(0, 0, true)
             val referenced = mutableSetOf<String>()
             var rowBytes = 0L
-            for (row in manifest.lineSequence()) {
-                rowBytes += row.toByteArray(Charsets.UTF_8).size + 1L
-                if (rowBytes > 4L * 1024 * 1024) return Result(0, 0, true)
-                if (row.isBlank()) continue
-                val name = if (row.startsWith(RetiredAssetJournal.PREFIX)) {
-                    RetiredAssetJournal.parse(row)?.first ?: return Result(0, 0, true)
-                } else {
-                    val fields = row.split(':')
-                    if (fields.size !in 2..4 || RetiredAssetJournal.parse("#retired:${fields[0]}:${fields[1]}") == null ||
-                        PageRotationRecipe.parsePersisted(fields.getOrNull(2)) == null ||
-                        PageQuadRecipe.parse(fields.getOrNull(3)) == null) return Result(0, 0, true)
-                    fields[0]
+            manifest.trimStart('\uFEFF').reader().buffered().use { reader ->
+                while (true) {
+                    val row = reader.readLine() ?: break
+                    rowBytes += row.toByteArray(Charsets.UTF_8).size + 1L
+                    if (rowBytes > 4L * 1024 * 1024) return Result(0, 0, true)
+                    if (row.isBlank()) continue
+                    val name = if (row.startsWith(RetiredAssetJournal.PREFIX)) {
+                        RetiredAssetJournal.parse(row)?.first ?: return Result(0, 0, true)
+                    } else {
+                        val fields = row.split(':')
+                        if (fields.size !in 2..4 || RetiredAssetJournal.parse("#retired:${fields[0]}:${fields[1]}") == null ||
+                            PageRotationRecipe.parsePersisted(fields.getOrNull(2)) == null ||
+                            PageQuadRecipe.parse(fields.getOrNull(3)) == null) return Result(0, 0, true)
+                        fields[0]
+                    }
+                    referenced.add(name.substringBefore('.').lowercase(java.util.Locale.ROOT))
                 }
-                referenced.add(name.substringBefore('.').lowercase(java.util.Locale.ROOT))
             }
             if (!generateSequence(root.toAbsolutePath().normalize()) { it.parent }
                     .all { attrs(it).isDirectory && !attrs(it).isSymbolicLink }) return Result(0, 0, true)

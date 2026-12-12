@@ -15,6 +15,9 @@ import android.os.ParcelFileDescriptor
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -304,9 +307,10 @@ class MainActivity : Activity() {
                         val candidateDetail = storageSnapshot?.unreferenced?.detailText(lang == AppLanguage.TR).orEmpty()
                         if (candidateDetail.isNotEmpty()) {
                             Text(if (lang == AppLanguage.TR) "Aday ayrıntıları (salt okunur)" else "Candidate details (read-only)",
+                                modifier = Modifier.semantics { heading() },
                                 style = MaterialTheme.typography.bodySmall)
                             Text(candidateDetail, modifier = Modifier.fillMaxWidth().heightIn(max = 96.dp)
-                                .verticalScroll(rememberScrollState()), style = MaterialTheme.typography.bodySmall)
+                                .verticalScroll(rememberScrollState()).focusable(), style = MaterialTheme.typography.bodySmall)
                         }
                         if (storageStale) Text(if (lang == AppLanguage.TR) "Özet güncel olmayabilir." else "Snapshot may be stale.",
                             style = MaterialTheme.typography.bodySmall)
