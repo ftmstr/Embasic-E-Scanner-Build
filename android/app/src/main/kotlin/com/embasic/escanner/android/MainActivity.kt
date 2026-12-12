@@ -305,7 +305,17 @@ class MainActivity : Activity() {
                             ?: if (lang == AppLanguage.TR) "Depolama özeti henüz yok." else "No storage snapshot yet.",
                             style = MaterialTheme.typography.bodySmall)
                         val candidateDetail = storageSnapshot?.unreferenced?.detailText(lang == AppLanguage.TR).orEmpty()
+                        var candidateDetailsExpanded by remember(storageSnapshot) { mutableStateOf(false) }
                         if (candidateDetail.isNotEmpty()) {
+                            OutlinedButton(onClick = { candidateDetailsExpanded = !candidateDetailsExpanded }) {
+                                Text(if (lang == AppLanguage.TR) {
+                                    if (candidateDetailsExpanded) "Aday ayrıntılarını gizle" else "Aday ayrıntılarını göster"
+                                } else {
+                                    if (candidateDetailsExpanded) "Hide candidate details" else "Show candidate details"
+                                })
+                            }
+                        }
+                        if (candidateDetail.isNotEmpty() && candidateDetailsExpanded) {
                             Text(if (lang == AppLanguage.TR) "Aday ayrıntıları (salt okunur)" else "Candidate details (read-only)",
                                 modifier = Modifier.semantics { heading() },
                                 style = MaterialTheme.typography.bodySmall)

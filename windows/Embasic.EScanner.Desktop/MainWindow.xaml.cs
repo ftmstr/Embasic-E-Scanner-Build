@@ -140,6 +140,7 @@ public sealed partial class MainWindow : Window
     private bool CanMutate => !_busy && !_closed && _workspaceRestored && _manifestGuard?.Blocked == false;
     private readonly List<Button> _mutationButtons = new();
     private RetiredStorageInventory.Result? _storageSnapshot;
+    private bool _storageDetailsExpanded;
 
     private void RenderStorageInventory()
     {
@@ -153,11 +154,23 @@ public sealed partial class MainWindow : Window
         var detailLabel = tr ? "Aday ayrıntıları (salt okunur)" : "Candidate details (read-only)";
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(StorageDetailScroll, detailLabel);
         StorageDetailText.Text = detail.Length == 0 ? "" : detailLabel + "\n" + detail;
-        StorageDetailScroll.Visibility = detail.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        if (detail.Length == 0) _storageDetailsExpanded = false;
+        ToggleStorageDetailsButton.Visibility = detail.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        ToggleStorageDetailsButton.Content = tr
+            ? (_storageDetailsExpanded ? "Aday ayrıntılarını gizle" : "Aday ayrıntılarını göster")
+            : (_storageDetailsExpanded ? "Hide candidate details" : "Show candidate details");
+        StorageDetailScroll.Visibility = _storageDetailsExpanded ? Visibility.Visible : Visibility.Collapsed;
         RefreshStorageButton.Content = tr ? "Depolamayı yenile" : "Refresh storage";
         RefreshStorageButton.IsEnabled = !_busy && _workspaceRestored;
         AddImagesButton.IsEnabled = CanMutate;
         if (_manifestGuard?.Blocked != false) foreach (var button in _mutationButtons) button.IsEnabled = false;
+    }
+
+    private void ToggleStorageDetails_Click(object sender, RoutedEventArgs e)
+    {
+        if (_closed || ToggleStorageDetailsButton.Visibility != Visibility.Visible) return;
+        _storageDetailsExpanded = !_storageDetailsExpanded;
+        RenderStorageInventory();
     }
 
     private async void RefreshStorage_Click(object sender, RoutedEventArgs e)
@@ -178,7 +191,10 @@ public sealed partial class MainWindow : Window
             _manifestGuard?.Observe(result.Before);
             if (!result.Same) _manifestGuard?.Fail();
             if (_storageGate.Complete(ticket, result.Same, true))
+            {
                 _storageSnapshot = result.Inventory;
+                _storageDetailsExpanded = false;
+            }
         }
         catch { _manifestGuard?.Fail(); _storageGate.Complete(ticket, false, false); }
         finally { if (!_closed) SetBusy(false); }
