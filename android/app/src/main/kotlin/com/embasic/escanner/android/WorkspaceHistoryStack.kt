@@ -323,6 +323,19 @@ internal object RetiredStorageInventory {
     }
 }
 
+internal enum class InventoryFocusTarget { NONE, DISCLOSURE, REFRESH }
+
+internal fun inventoryFocusTarget(
+    focusWasInDetails: Boolean,
+    hasCandidates: Boolean,
+    refreshEnabled: Boolean
+): InventoryFocusTarget = when {
+    !focusWasInDetails -> InventoryFocusTarget.NONE
+    hasCandidates -> InventoryFocusTarget.DISCLOSURE
+    refreshEnabled -> InventoryFocusTarget.REFRESH
+    else -> InventoryFocusTarget.NONE
+}
+
 // UI-thread confined admission gate. Invalidation never releases an in-flight scan.
 internal class StorageRefreshGate {
     class Ticket internal constructor()

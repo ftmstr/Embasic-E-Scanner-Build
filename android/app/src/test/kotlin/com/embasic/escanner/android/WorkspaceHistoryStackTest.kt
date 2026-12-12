@@ -6,6 +6,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WorkspaceHistoryStackTest {
+    @Test fun inventoryCollapseReturnsFocusOnlyFromInsideDetails() {
+        for (hasCandidates in listOf(false, true)) {
+            for (refreshEnabled in listOf(false, true)) {
+                assertEquals(InventoryFocusTarget.NONE,
+                    inventoryFocusTarget(false, hasCandidates, refreshEnabled))
+            }
+        }
+        assertEquals(InventoryFocusTarget.DISCLOSURE, inventoryFocusTarget(true, true, false))
+        assertEquals(InventoryFocusTarget.DISCLOSURE, inventoryFocusTarget(true, true, true))
+        assertEquals(InventoryFocusTarget.REFRESH, inventoryFocusTarget(true, false, true))
+        assertEquals(InventoryFocusTarget.NONE, inventoryFocusTarget(true, false, false))
+    }
+
     @Test fun acceptedRefreshClosesDetailsEvenWithEquivalentInventory() {
         val gate = StorageRefreshGate()
         gate.toggleDetails(false)

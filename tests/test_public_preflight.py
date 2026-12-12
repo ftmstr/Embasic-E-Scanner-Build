@@ -138,7 +138,10 @@ class TestInventoryAccessibilityWiring(unittest.TestCase):
         self.assertIn('candidateDetailsFocused = it.hasFocus', inventory)
         self.assertIn('Modifier.focusRequester(disclosureFocus)', inventory)
         self.assertIn('Modifier.focusRequester(refreshFocus)', inventory)
-        self.assertIn('else refreshFocus.requestFocus()', inventory)
+        self.assertIn('if (returnCandidateFocus && !busy)', inventory)
+        self.assertIn('inventoryFocusTarget(', inventory)
+        self.assertIn('InventoryFocusTarget.DISCLOSURE -> disclosureFocus.requestFocus()', inventory)
+        self.assertIn('InventoryFocusTarget.REFRESH -> refreshFocus.requestFocus()', inventory)
         self.assertIn('.verticalScroll(rememberScrollState()).focusable()', inventory)
 
     def test_winui_inventory_warning_and_keyboard_order(self):
@@ -161,6 +164,7 @@ class TestInventoryAccessibilityWiring(unittest.TestCase):
         self.assertIn('SetName(StorageDetailScroll, detailLabel)', code)
         self.assertIn('_storageSnapshot != null && _storageGate.Stale', code)
         self.assertIn('FocusManager.GetFocusedElement(root)', code)
+        self.assertIn('InventoryFocus.Target(ReferenceEquals(focused, StorageDetailScroll)', code)
         self.assertLess(code.index('ToggleStorageDetailsButton.Focus(FocusState.Keyboard)'),
                         code.index('StorageDetailScroll.Visibility = showDetails'))
         self.assertIn('RefreshStorageButton.Focus(FocusState.Keyboard)', code)

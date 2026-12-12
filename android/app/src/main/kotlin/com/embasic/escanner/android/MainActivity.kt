@@ -367,9 +367,15 @@ class MainActivity : Activity() {
                         }
                         LaunchedEffect(returnCandidateFocus, busy) {
                             if (returnCandidateFocus && !busy) {
+                                val target = inventoryFocusTarget(
+                                    returnCandidateFocus, candidateDetail.isNotEmpty(), !busy
+                                )
                                 returnCandidateFocus = false
-                                if (candidateDetail.isNotEmpty()) disclosureFocus.requestFocus()
-                                else refreshFocus.requestFocus()
+                                when (target) {
+                                    InventoryFocusTarget.DISCLOSURE -> disclosureFocus.requestFocus()
+                                    InventoryFocusTarget.REFRESH -> refreshFocus.requestFocus()
+                                    InventoryFocusTarget.NONE -> Unit
+                                }
                             }
                         }
                         if (busy) Text(AppStrings.get(StringKey.STATUS_BUSY, lang),

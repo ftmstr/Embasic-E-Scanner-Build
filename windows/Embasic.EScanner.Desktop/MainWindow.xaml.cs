@@ -166,17 +166,17 @@ public sealed partial class MainWindow : Window
             StorageDetailScroll.XamlRoot is XamlRoot root)
         {
             var focused = Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(root) as DependencyObject;
-            while (focused is UIElement element)
-            {
-                if (ReferenceEquals(element, StorageDetailScroll))
-                {
-                    if (ToggleStorageDetailsButton.Visibility == Visibility.Visible)
-                        ToggleStorageDetailsButton.Focus(FocusState.Keyboard);
-                    else if (RefreshStorageButton.IsEnabled)
-                        RefreshStorageButton.Focus(FocusState.Keyboard);
-                    break;
-                }
+            while (focused is UIElement element && !ReferenceEquals(element, StorageDetailScroll))
                 focused = VisualTreeHelper.GetParent(element);
+            switch (InventoryFocus.Target(ReferenceEquals(focused, StorageDetailScroll),
+                ToggleStorageDetailsButton.Visibility == Visibility.Visible, RefreshStorageButton.IsEnabled))
+            {
+                case InventoryFocusTarget.Disclosure:
+                    ToggleStorageDetailsButton.Focus(FocusState.Keyboard);
+                    break;
+                case InventoryFocusTarget.Refresh:
+                    RefreshStorageButton.Focus(FocusState.Keyboard);
+                    break;
             }
         }
         StorageDetailScroll.Visibility = showDetails ? Visibility.Visible : Visibility.Collapsed;

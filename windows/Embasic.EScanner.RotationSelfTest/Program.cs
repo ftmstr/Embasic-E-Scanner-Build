@@ -1299,4 +1299,13 @@ Require(freshnessGate.Stale, "pending refresh marks prior inventory stale");
 Require(!freshnessGate.Complete(pendingFreshness, false, true) && freshnessGate.Stale, "manifest change keeps prior inventory stale");
 Require(freshnessGate.Complete(freshnessGate.Begin()!, true, true) && !freshnessGate.Stale, "accepted refresh clears stale state");
 Console.WriteLine("PASS: TUR084 inventory freshness transitions");
+foreach (bool hasCandidates in new[] { false, true })
+    foreach (bool refreshEnabled in new[] { false, true })
+        Require(InventoryFocus.Target(false, hasCandidates, refreshEnabled) == InventoryFocusTarget.None,
+            "focus outside inventory details stays in place");
+Require(InventoryFocus.Target(true, true, false) == InventoryFocusTarget.Disclosure, "disclosure survives without refresh");
+Require(InventoryFocus.Target(true, true, true) == InventoryFocusTarget.Disclosure, "disclosure precedes refresh");
+Require(InventoryFocus.Target(true, false, true) == InventoryFocusTarget.Refresh, "refresh is the fallback");
+Require(InventoryFocus.Target(true, false, false) == InventoryFocusTarget.None, "disabled refresh is not a target");
+Console.WriteLine("PASS: TUR087 inventory collapse focus target matrix (8 cases)");
 return 0;

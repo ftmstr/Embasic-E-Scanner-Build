@@ -321,6 +321,18 @@ internal static class RetiredStorageInventory
     }
 }
 
+internal enum InventoryFocusTarget { None, Disclosure, Refresh }
+
+internal static class InventoryFocus
+{
+    internal static InventoryFocusTarget Target(bool focusWasInDetails, bool hasCandidates, bool refreshEnabled)
+    {
+        if (!focusWasInDetails) return InventoryFocusTarget.None;
+        if (hasCandidates) return InventoryFocusTarget.Disclosure;
+        return refreshEnabled ? InventoryFocusTarget.Refresh : InventoryFocusTarget.None;
+    }
+}
+
 // UI-thread confined; stale or duplicate callbacks never publish a snapshot.
 internal sealed class StorageRefreshGate
 {
