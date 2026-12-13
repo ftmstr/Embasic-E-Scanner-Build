@@ -335,8 +335,10 @@ internal fun storageFreshnessWarning(
     hasSnapshot: Boolean,
     stale: Boolean,
     refreshAvailable: Boolean,
-    busy: Boolean
+    busy: Boolean,
+    userRefreshInProgress: Boolean = false
 ): String {
+    if (userRefreshInProgress) return if (turkish) "Depolama envanteri yenileniyor." else "Refreshing storage inventory."
     if (!hasSnapshot || !stale) return ""
     val warning = if (turkish) "Gösterilen envanter eski olabilir." else "The displayed inventory may be out of date."
     val guidance = when {
@@ -362,23 +364,24 @@ internal fun inventoryFocusTarget(
 
 // UI-thread confined admission gate. Invalidation never releases an in-flight scan.
 internal class StorageRefreshGate {
-    class Ticket internal constructor()
+    class Ticket internal constructor(internal val userInitiated: Boolean)
     private var active: Ticket? = null
     private var invalidated = false
     private var closed = false
     var stale = true
         private set
     val refreshing get() = active != null
+    val userRefreshInProgress get() = active?.userInitiated == true
     var detailsExpanded = false
         private set
     fun toggleDetails(hasDetails: Boolean) {
         if (!closed) detailsExpanded = hasDetails && !detailsExpanded
     }
-    fun begin(): Ticket? {
+    fun begin(userInitiated: Boolean = false): Ticket? {
         if (closed || active != null) return null
         invalidated = false
         stale = true
-        return Ticket().also { active = it }
+        return Ticket(userInitiated).also { active = it }
     }
     fun invalidate() { invalidated = true; stale = true }
     fun owns(ticket: Ticket): Boolean = !closed && active === ticket

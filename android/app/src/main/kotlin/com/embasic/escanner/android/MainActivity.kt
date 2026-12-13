@@ -188,7 +188,7 @@ class MainActivity : Activity() {
     private fun refreshStorageInventory() {
         if (!canRefreshStorage) return
         val manifest = preferences.getString("order", "").orEmpty()
-        val ticket = storageGate.begin() ?: return
+        val ticket = storageGate.begin(userInitiated = true) ?: return
         busy = true
         storageStale = true
         io.execute {
@@ -328,7 +328,8 @@ class MainActivity : Activity() {
                         val refreshAvailable = canRefreshStorage
                         Text(
                             storageFreshnessWarning(lang == AppLanguage.TR, storageSnapshot != null,
-                                storageStale, refreshAvailable, busy),
+                                storageStale, refreshAvailable, busy,
+                                userRefreshInProgress = busy && storageGate.userRefreshInProgress),
                             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                             color = MaterialTheme.colorScheme.tertiary,
                             style = MaterialTheme.typography.bodySmall,

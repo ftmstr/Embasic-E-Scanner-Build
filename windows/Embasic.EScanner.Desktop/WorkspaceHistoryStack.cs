@@ -323,8 +323,10 @@ internal static class RetiredStorageInventory
 
 internal static class StorageFreshness
 {
-    internal static string Warning(bool turkish, bool hasSnapshot, bool stale, bool refreshAvailable, bool busy)
+    internal static string Warning(bool turkish, bool hasSnapshot, bool stale, bool refreshAvailable, bool busy,
+        bool userRefreshInProgress = false)
     {
+        if (userRefreshInProgress) return turkish ? "Depolama envanteri yenileniyor." : "Refreshing storage inventory.";
         if (!hasSnapshot || !stale) return "";
         var warning = turkish ? "Gösterilen envanter eski olabilir." : "The displayed inventory may be out of date.";
         var guidance = refreshAvailable
@@ -351,11 +353,15 @@ internal static class InventoryFocus
 // UI-thread confined; stale or duplicate callbacks never publish a snapshot.
 internal sealed class StorageRefreshGate
 {
-    internal sealed class Ticket { }
+    internal sealed class Ticket(bool userInitiated)
+    {
+        internal bool UserInitiated { get; } = userInitiated;
+    }
     private Ticket? _active;
     private bool _invalidated, _closed;
     internal bool Stale { get; private set; } = true;
     internal bool Refreshing => _active != null;
+    internal bool UserRefreshInProgress => _active?.UserInitiated == true;
     internal bool DetailsExpanded { get; private set; }
     internal void ToggleDetails(bool hasDetails)
     {
@@ -363,12 +369,12 @@ internal sealed class StorageRefreshGate
     }
     internal static bool CanRefresh(bool busy, bool workspaceOpen, bool ownsLease, bool restored) =>
         !busy && workspaceOpen && ownsLease && restored;
-    internal Ticket? Begin()
+    internal Ticket? Begin(bool userInitiated = false)
     {
         if (_closed || _active != null) return null;
         _invalidated = false;
         Stale = true;
-        return _active = new Ticket();
+        return _active = new Ticket(userInitiated);
     }
     internal void Invalidate() { _invalidated = true; Stale = true; }
     internal bool Owns(Ticket ticket) => !_closed && ReferenceEquals(_active, ticket);

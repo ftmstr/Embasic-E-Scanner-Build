@@ -1365,4 +1365,26 @@ Console.WriteLine("PASS: TUR087 inventory collapse focus target matrix (8 cases)
     }
     Console.WriteLine("PASS: TUR090 localized inventory freshness guidance (10 cases)");
 }
+{
+    var notificationGate = new StorageRefreshGate();
+    var initialTicket = notificationGate.Begin()!;
+    Require(!notificationGate.UserRefreshInProgress, "startup does not announce refresh");
+    Require(notificationGate.Complete(initialTicket, true, true), "startup completes");
+    var userTicket = notificationGate.Begin(userInitiated: true)!;
+    Require(!notificationGate.Complete(initialTicket, true, true), "late startup completion is rejected");
+    Require(StorageFreshness.Warning(true, false, true, false, true, notificationGate.UserRefreshInProgress) ==
+        "Depolama envanteri yenileniyor.", "Turkish active refresh status without a snapshot");
+    Require(StorageFreshness.Warning(false, true, true, false, true, notificationGate.UserRefreshInProgress) ==
+        "Refreshing storage inventory.", "English active refresh status with a snapshot");
+    notificationGate.Invalidate();
+    Require(notificationGate.UserRefreshInProgress && !notificationGate.Complete(userTicket, true, true) &&
+        !notificationGate.UserRefreshInProgress, "invalidation holds until the active ticket completes");
+    Require(StorageFreshness.Warning(false, true, true, false, true, notificationGate.UserRefreshInProgress) ==
+        "The displayed inventory may be out of date. An operation is in progress.", "unrelated operation uses generic guidance");
+    var closingTicket = notificationGate.Begin(userInitiated: true)!;
+    notificationGate.Close();
+    Require(!notificationGate.Complete(closingTicket, true, true) && !notificationGate.UserRefreshInProgress,
+        "closed session does not announce late completion");
+    Console.WriteLine("PASS: TUR091 user refresh live status and ticket transitions");
+}
 return 0;

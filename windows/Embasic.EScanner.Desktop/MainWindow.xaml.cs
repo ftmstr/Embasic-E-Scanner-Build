@@ -151,8 +151,10 @@ public sealed partial class MainWindow : Window
             (tr ? "Depolama özeti henüz yok." : "No storage snapshot yet.")) +
             (_manifestGuard?.Blocked == true ? (tr ? " Salt okunur mod: kayıt engellendi; çalışma alanını yeniden açın." : " Read-only mode: saving blocked; reopen workspace.") : "");
         bool refreshAvailable = CanRefreshStorage;
-        StorageFreshnessText.Text = StorageFreshness.Warning(
-            tr, _storageSnapshot != null, _storageGate.Stale, refreshAvailable, _busy);
+        var freshnessText = StorageFreshness.Warning(
+            tr, _storageSnapshot != null, _storageGate.Stale, refreshAvailable, _busy,
+            _storageGate.UserRefreshInProgress);
+        if (StorageFreshnessText.Text != freshnessText) StorageFreshnessText.Text = freshnessText;
         var detail = _storageSnapshot?.Unreferenced?.DetailText(tr) ?? "";
         var detailLabel = tr ? "Aday ayrıntıları (salt okunur)" : "Candidate details (read-only)";
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(StorageDetailScroll, detailLabel);
@@ -196,7 +198,7 @@ public sealed partial class MainWindow : Window
     private async void RefreshStorage_Click(object sender, RoutedEventArgs e)
     {
         if (!CanRefreshStorage) return;
-        var ticket = _storageGate.Begin();
+        var ticket = _storageGate.Begin(userInitiated: true);
         if (ticket == null) return;
         SetBusy(true);
         bool ownsCompletion = false;

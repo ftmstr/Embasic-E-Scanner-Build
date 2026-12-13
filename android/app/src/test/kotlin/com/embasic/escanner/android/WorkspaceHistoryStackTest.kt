@@ -6,6 +6,29 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WorkspaceHistoryStackTest {
+    @Test fun refreshStatusTracksOnlyTheActiveUserTicket() {
+        val gate = StorageRefreshGate()
+        val startup = checkNotNull(gate.begin())
+        assertFalse(gate.userRefreshInProgress)
+        assertTrue(gate.complete(startup, sameManifest = true, success = true))
+        val refresh = checkNotNull(gate.begin(userInitiated = true))
+        assertFalse(gate.complete(startup, sameManifest = true, success = true))
+        assertEquals("Depolama envanteri yenileniyor.", storageFreshnessWarning(
+            true, false, true, false, true, gate.userRefreshInProgress))
+        assertEquals("Refreshing storage inventory.", storageFreshnessWarning(
+            false, true, true, false, true, gate.userRefreshInProgress))
+        gate.invalidate()
+        assertTrue(gate.userRefreshInProgress)
+        assertFalse(gate.complete(refresh, sameManifest = true, success = true))
+        assertFalse(gate.userRefreshInProgress)
+        assertEquals("The displayed inventory may be out of date. An operation is in progress.",
+            storageFreshnessWarning(false, true, true, false, true, gate.userRefreshInProgress))
+        val closing = checkNotNull(gate.begin(userInitiated = true))
+        gate.close()
+        assertFalse(gate.complete(closing, sameManifest = true, success = true))
+        assertFalse(gate.userRefreshInProgress)
+    }
+
     @Test fun staleInventoryGuidanceMatchesRefreshAvailabilityInBothLanguages() {
         val guidance = listOf(
             "Gösterilen envanter eski olabilir. Depolamayı yenileyin." to "The displayed inventory may be out of date. Refresh storage.",

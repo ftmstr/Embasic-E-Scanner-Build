@@ -132,7 +132,7 @@ class TestInventoryAccessibilityWiring(unittest.TestCase):
         self.assertLess(inventory.index('liveRegion = LiveRegionMode.Polite'),
                         inventory.index('storageGate.toggleDetails('))
         self.assertIn('storageFreshnessWarning(lang == AppLanguage.TR, storageSnapshot != null,', inventory)
-        self.assertIn('storageStale, refreshAvailable, busy)', inventory)
+        self.assertIn('userRefreshInProgress = busy && storageGate.userRefreshInProgress', inventory)
         self.assertIn('stateDescription =', inventory)
         self.assertIn('candidateDetail.isNotEmpty() && candidateDetailsExpanded', inventory)
         self.assertIn('heading()', inventory)
@@ -153,6 +153,8 @@ class TestInventoryAccessibilityWiring(unittest.TestCase):
         self.assertIn('restored = manifestGuard != null', eligibility)
         self.assertNotIn('manifestWriteBlocked', eligibility)
         self.assertIn('if (!canRefreshStorage) return', refresh)
+        self.assertIn('storageGate.begin(userInitiated = true)', refresh)
+        self.assertIn('val startupTicket = checkNotNull(storageGate.begin())', source)
         self.assertLess(refresh.index('!storageGate.owns(ticket)'), refresh.index('manifestGuard?.permits'))
         self.assertLess(refresh.index('if (accepted)'), refresh.index('returnCandidateFocus ='))
 
@@ -175,7 +177,8 @@ class TestInventoryAccessibilityWiring(unittest.TestCase):
         code = (desktop / 'MainWindow.xaml.cs').read_text(encoding='utf-8')
         self.assertIn('SetName(StorageDetailScroll, detailLabel)', code)
         self.assertIn('bool refreshAvailable = CanRefreshStorage;', code)
-        self.assertIn('tr, _storageSnapshot != null, _storageGate.Stale, refreshAvailable, _busy', code)
+        self.assertIn('_storageGate.UserRefreshInProgress);', code)
+        self.assertIn('if (StorageFreshnessText.Text != freshnessText)', code)
         self.assertIn('FocusManager.GetFocusedElement(root)', code)
         self.assertIn('InventoryFocus.Target(ReferenceEquals(focused, StorageDetailScroll)', code)
         self.assertLess(code.index('ToggleStorageDetailsButton.Focus(FocusState.Keyboard)'),
@@ -186,6 +189,8 @@ class TestInventoryAccessibilityWiring(unittest.TestCase):
         self.assertIn('ToggleStorageDetailsButton.Visibility == Visibility.Visible, RefreshStorageButton.IsEnabled', code)
         refresh = code[code.index('private async void RefreshStorage_Click'):code.index('private bool _workspaceRestored;')]
         self.assertIn('if (!CanRefreshStorage) return;', refresh)
+        self.assertIn('_storageGate.Begin(userInitiated: true)', refresh)
+        self.assertEqual(code.count('_storageGate.Begin(userInitiated: true)'), 1)
         self.assertLess(refresh.index('!_storageGate.Owns(ticket)'), refresh.index('_manifestGuard?.Observe'))
         self.assertIn('finally { if (ownsCompletion && !_closed) SetBusy(false); }', refresh)
 
