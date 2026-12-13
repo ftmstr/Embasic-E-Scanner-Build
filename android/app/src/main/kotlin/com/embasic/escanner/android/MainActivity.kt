@@ -325,11 +325,10 @@ class MainActivity : Activity() {
                         Text(storageSnapshot?.summary(lang == AppLanguage.TR)
                             ?: if (lang == AppLanguage.TR) "Depolama özeti henüz yok." else "No storage snapshot yet.",
                             style = MaterialTheme.typography.bodySmall)
+                        val refreshAvailable = canRefreshStorage
                         Text(
-                            if (storageSnapshot != null && storageStale) {
-                                if (lang == AppLanguage.TR) "Gösterilen envanter eski olabilir. Depolamayı yenileyin."
-                                else "The displayed inventory may be out of date. Refresh storage."
-                            } else "",
+                            storageFreshnessWarning(lang == AppLanguage.TR, storageSnapshot != null,
+                                storageStale, refreshAvailable, busy),
                             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                             color = MaterialTheme.colorScheme.tertiary,
                             style = MaterialTheme.typography.bodySmall,
@@ -368,7 +367,6 @@ class MainActivity : Activity() {
                                 .onFocusChanged { candidateDetailsFocused = it.hasFocus }
                                 .verticalScroll(rememberScrollState()).focusable(), style = MaterialTheme.typography.bodySmall)
                         }
-                        val refreshAvailable = canRefreshStorage
                         OutlinedButton(onClick = { refreshStorageInventory() }, enabled = refreshAvailable,
                             modifier = Modifier.focusRequester(refreshFocus)) {
                             Text(if (lang == AppLanguage.TR) "Depolamayı yenile" else "Refresh storage")

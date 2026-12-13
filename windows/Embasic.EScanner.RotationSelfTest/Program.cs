@@ -1348,4 +1348,21 @@ Console.WriteLine("PASS: TUR087 inventory collapse focus target matrix (8 cases)
     }
     Console.WriteLine("PASS: TUR089 inventory refresh availability and focus (5 cases)");
 }
+{
+    var freshnessCases = new (bool CanRefresh, bool Busy, string Tr, string En)[]
+    {
+        (true, false, "Gösterilen envanter eski olabilir. Depolamayı yenileyin.", "The displayed inventory may be out of date. Refresh storage."),
+        (false, true, "Gösterilen envanter eski olabilir. Bir işlem sürüyor.", "The displayed inventory may be out of date. An operation is in progress."),
+        (false, false, "Gösterilen envanter eski olabilir. Depolama şu anda yenilenemiyor.", "The displayed inventory may be out of date. Storage refresh is currently unavailable.")
+    };
+    foreach (bool turkish in new[] { true, false })
+    {
+        Require(StorageFreshness.Warning(turkish, false, true, true, false) == "", "missing snapshot has no warning");
+        Require(StorageFreshness.Warning(turkish, true, false, true, false) == "", "current snapshot has no warning");
+        foreach (var freshnessCase in freshnessCases)
+            Require(StorageFreshness.Warning(turkish, true, true, freshnessCase.CanRefresh, freshnessCase.Busy) ==
+                (turkish ? freshnessCase.Tr : freshnessCase.En), "localized stale inventory guidance");
+    }
+    Console.WriteLine("PASS: TUR090 localized inventory freshness guidance (10 cases)");
+}
 return 0;

@@ -330,6 +330,23 @@ internal fun canRefreshStorageInventory(
     restored: Boolean
 ): Boolean = !busy && workspaceOpen && ownsLease && restored
 
+internal fun storageFreshnessWarning(
+    turkish: Boolean,
+    hasSnapshot: Boolean,
+    stale: Boolean,
+    refreshAvailable: Boolean,
+    busy: Boolean
+): String {
+    if (!hasSnapshot || !stale) return ""
+    val warning = if (turkish) "Gösterilen envanter eski olabilir." else "The displayed inventory may be out of date."
+    val guidance = when {
+        refreshAvailable -> if (turkish) "Depolamayı yenileyin." else "Refresh storage."
+        busy -> if (turkish) "Bir işlem sürüyor." else "An operation is in progress."
+        else -> if (turkish) "Depolama şu anda yenilenemiyor." else "Storage refresh is currently unavailable."
+    }
+    return "$warning $guidance"
+}
+
 internal enum class InventoryFocusTarget { NONE, DISCLOSURE, REFRESH }
 
 internal fun inventoryFocusTarget(

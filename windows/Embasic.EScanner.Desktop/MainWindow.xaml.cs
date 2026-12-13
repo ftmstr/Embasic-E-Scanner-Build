@@ -150,9 +150,9 @@ public sealed partial class MainWindow : Window
         StorageInventoryText.Text = (_storageSnapshot?.LocalizedSummary(tr) ??
             (tr ? "Depolama özeti henüz yok." : "No storage snapshot yet.")) +
             (_manifestGuard?.Blocked == true ? (tr ? " Salt okunur mod: kayıt engellendi; çalışma alanını yeniden açın." : " Read-only mode: saving blocked; reopen workspace.") : "");
-        StorageFreshnessText.Text = _storageSnapshot != null && _storageGate.Stale
-            ? (tr ? "Gösterilen envanter eski olabilir. Depolamayı yenileyin." : "The displayed inventory may be out of date. Refresh storage.")
-            : "";
+        bool refreshAvailable = CanRefreshStorage;
+        StorageFreshnessText.Text = StorageFreshness.Warning(
+            tr, _storageSnapshot != null, _storageGate.Stale, refreshAvailable, _busy);
         var detail = _storageSnapshot?.Unreferenced?.DetailText(tr) ?? "";
         var detailLabel = tr ? "Aday ayrıntıları (salt okunur)" : "Candidate details (read-only)";
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(StorageDetailScroll, detailLabel);
@@ -162,7 +162,7 @@ public sealed partial class MainWindow : Window
             ? (_storageGate.DetailsExpanded ? "Aday ayrıntılarını gizle" : "Aday ayrıntılarını göster")
             : (_storageGate.DetailsExpanded ? "Hide candidate details" : "Show candidate details");
         RefreshStorageButton.Content = tr ? "Depolamayı yenile" : "Refresh storage";
-        RefreshStorageButton.IsEnabled = CanRefreshStorage;
+        RefreshStorageButton.IsEnabled = refreshAvailable;
         bool showDetails = detail.Length != 0 && _storageGate.DetailsExpanded;
         if (!showDetails && StorageDetailScroll.Visibility == Visibility.Visible &&
             StorageDetailScroll.XamlRoot is XamlRoot root)

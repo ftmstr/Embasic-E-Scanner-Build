@@ -321,6 +321,21 @@ internal static class RetiredStorageInventory
     }
 }
 
+internal static class StorageFreshness
+{
+    internal static string Warning(bool turkish, bool hasSnapshot, bool stale, bool refreshAvailable, bool busy)
+    {
+        if (!hasSnapshot || !stale) return "";
+        var warning = turkish ? "Gösterilen envanter eski olabilir." : "The displayed inventory may be out of date.";
+        var guidance = refreshAvailable
+            ? (turkish ? "Depolamayı yenileyin." : "Refresh storage.")
+            : busy
+                ? (turkish ? "Bir işlem sürüyor." : "An operation is in progress.")
+                : (turkish ? "Depolama şu anda yenilenemiyor." : "Storage refresh is currently unavailable.");
+        return $"{warning} {guidance}";
+    }
+}
+
 internal enum InventoryFocusTarget { None, Disclosure, Refresh }
 
 internal static class InventoryFocus

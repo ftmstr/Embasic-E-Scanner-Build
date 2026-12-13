@@ -6,6 +6,22 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WorkspaceHistoryStackTest {
+    @Test fun staleInventoryGuidanceMatchesRefreshAvailabilityInBothLanguages() {
+        val guidance = listOf(
+            "Gösterilen envanter eski olabilir. Depolamayı yenileyin." to "The displayed inventory may be out of date. Refresh storage.",
+            "Gösterilen envanter eski olabilir. Bir işlem sürüyor." to "The displayed inventory may be out of date. An operation is in progress.",
+            "Gösterilen envanter eski olabilir. Depolama şu anda yenilenemiyor." to "The displayed inventory may be out of date. Storage refresh is currently unavailable."
+        )
+        for (turkish in listOf(true, false)) {
+            assertEquals("", storageFreshnessWarning(turkish, false, true, true, false))
+            assertEquals("", storageFreshnessWarning(turkish, true, false, true, false))
+            for ((index, messages) in guidance.withIndex()) {
+                val expected = if (turkish) messages.first else messages.second
+                assertEquals(expected, storageFreshnessWarning(turkish, true, true, index == 0, index == 1))
+            }
+        }
+    }
+
     @Test fun refreshAvailabilityRequiresIdleOpenOwnedRestoredWorkspace() {
         val states = listOf(
             listOf(false, true, true, true) to true,

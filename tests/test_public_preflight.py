@@ -131,7 +131,8 @@ class TestInventoryAccessibilityWiring(unittest.TestCase):
         inventory = source[start:end]
         self.assertLess(inventory.index('liveRegion = LiveRegionMode.Polite'),
                         inventory.index('storageGate.toggleDetails('))
-        self.assertIn('storageSnapshot != null && storageStale', inventory)
+        self.assertIn('storageFreshnessWarning(lang == AppLanguage.TR, storageSnapshot != null,', inventory)
+        self.assertIn('storageStale, refreshAvailable, busy)', inventory)
         self.assertIn('stateDescription =', inventory)
         self.assertIn('candidateDetail.isNotEmpty() && candidateDetailsExpanded', inventory)
         self.assertIn('heading()', inventory)
@@ -173,14 +174,15 @@ class TestInventoryAccessibilityWiring(unittest.TestCase):
         self.assertEqual(elements[details].get('Visibility'), 'Collapsed')
         code = (desktop / 'MainWindow.xaml.cs').read_text(encoding='utf-8')
         self.assertIn('SetName(StorageDetailScroll, detailLabel)', code)
-        self.assertIn('_storageSnapshot != null && _storageGate.Stale', code)
+        self.assertIn('bool refreshAvailable = CanRefreshStorage;', code)
+        self.assertIn('tr, _storageSnapshot != null, _storageGate.Stale, refreshAvailable, _busy', code)
         self.assertIn('FocusManager.GetFocusedElement(root)', code)
         self.assertIn('InventoryFocus.Target(ReferenceEquals(focused, StorageDetailScroll)', code)
         self.assertLess(code.index('ToggleStorageDetailsButton.Focus(FocusState.Keyboard)'),
                         code.index('StorageDetailScroll.Visibility = showDetails'))
         self.assertIn('RefreshStorageButton.Focus(FocusState.Keyboard)', code)
         self.assertIn('StorageRefreshGate.CanRefresh(_busy, !_closed, _ownsWorkspaceLease, _workspaceRestored)', code)
-        self.assertIn('RefreshStorageButton.IsEnabled = CanRefreshStorage;', code)
+        self.assertIn('RefreshStorageButton.IsEnabled = refreshAvailable;', code)
         self.assertIn('ToggleStorageDetailsButton.Visibility == Visibility.Visible, RefreshStorageButton.IsEnabled', code)
         refresh = code[code.index('private async void RefreshStorage_Click'):code.index('private bool _workspaceRestored;')]
         self.assertIn('if (!CanRefreshStorage) return;', refresh)
