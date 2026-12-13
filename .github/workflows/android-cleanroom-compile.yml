@@ -153,6 +153,10 @@ jobs:
           if ! timeout 90 adb shell am instrument -w -e inventory_a11y true "$runner" | tee "$RUNNER_TEMP/inventory-a11y-smoke.log" ||
              ! grep -Fx 'INVENTORY_A11Y_SMOKE PASS input_focus=refresh live_region=polite' "$RUNNER_TEMP/inventory-a11y-smoke.log"; then
             echo '::error::Inventory accessibility smoke did not produce its PASS marker.'
+            timeout 15 adb logcat -b crash -d -t 120 > "$RUNNER_TEMP/inventory-a11y-crash.log" || true
+            if [[ -s "$RUNNER_TEMP/inventory-a11y-crash.log" ]]; then
+              tail -80 "$RUNNER_TEMP/inventory-a11y-crash.log"
+            fi
             failed=1
           fi
           echo 'NOT VERIFIED: system SAF picker, DocumentsProvider, physical keyboard, TalkBack and release acceptance'
@@ -166,6 +170,7 @@ jobs:
             ${{ runner.temp }}/escanner-emulator.log
             ${{ runner.temp }}/native-pdf-smoke.log
             ${{ runner.temp }}/inventory-a11y-smoke.log
+            ${{ runner.temp }}/inventory-a11y-crash.log
           if-no-files-found: ignore
           retention-days: 7
       # Diagnostic only: compare both success and failure without changing resolution.

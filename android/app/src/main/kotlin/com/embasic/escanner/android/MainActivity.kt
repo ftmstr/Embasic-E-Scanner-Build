@@ -1,6 +1,5 @@
 package com.embasic.escanner.android
 
-import android.app.Activity
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -12,6 +11,7 @@ import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
+import androidx.activity.ComponentActivity
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.heightIn
@@ -85,7 +85,7 @@ import kotlin.math.roundToInt
  * preview, reorder, remove and export a raster A4 PDF using platform APIs.
  * Not camera capture, perspective correction, OCR or a signed release.
  */
-class MainActivity : Activity() {
+class MainActivity : ComponentActivity() {
     private data class ScanPage(
         val id: String, val extension: String, val sha256: String,
         val file: File, val thumbnail: Bitmap, val rotationDegrees: Int = 0,
