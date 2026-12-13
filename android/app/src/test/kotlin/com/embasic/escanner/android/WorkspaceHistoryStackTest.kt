@@ -15,15 +15,15 @@ class WorkspaceHistoryStackTest {
             val sha = java.security.MessageDigest.getInstance("SHA-256").digest(bytes)
                 .joinToString("") { "%02x".format(it.toInt() and 255) }
             val manifest = root.resolve("synthetic-manifest.txt")
-            java.nio.file.Files.writeString(manifest, "")
-            val before = java.nio.file.Files.readString(manifest)
+            java.nio.file.Files.write(manifest, byteArrayOf())
+            val before = java.nio.file.Files.readAllBytes(manifest).toString(Charsets.UTF_8)
             assertEquals(1, RetiredStorageInventory.inspect(root, before).unreferenced?.count)
 
             val gate = StorageRefreshGate()
             assertTrue(gate.complete(checkNotNull(gate.begin()), true, true))
             gate.toggleDetails(true)
             val failed = checkNotNull(gate.begin(userInitiated = true))
-            val missingRead = runCatching { java.nio.file.Files.readString(root.resolve("missing-manifest.txt")) }
+            val missingRead = runCatching { java.nio.file.Files.readAllBytes(root.resolve("missing-manifest.txt")) }
             assertTrue(missingRead.exceptionOrNull() is java.nio.file.NoSuchFileException)
             assertFalse(gate.complete(failed, true, missingRead.isSuccess))
             assertEquals(StorageRefreshOutcome.FAILED, gate.userRefreshOutcome)
@@ -34,8 +34,8 @@ class WorkspaceHistoryStackTest {
             val changed = checkNotNull(gate.begin(userInitiated = true))
             val snapshot = RetiredStorageInventory.inspect(root, before)
             assertEquals(1, snapshot.unreferenced?.count)
-            java.nio.file.Files.writeString(manifest, "${original.fileName}:$sha")
-            val same = before == java.nio.file.Files.readString(manifest)
+            java.nio.file.Files.write(manifest, "${original.fileName}:$sha".toByteArray(Charsets.UTF_8))
+            val same = before == java.nio.file.Files.readAllBytes(manifest).toString(Charsets.UTF_8)
             assertFalse(same)
             assertFalse(gate.complete(changed, same, true))
             assertEquals(StorageRefreshOutcome.MANIFEST_CHANGED, gate.userRefreshOutcome)
