@@ -31,6 +31,16 @@ Both platform tests read [the bilingual UTF-8 trace](../tests/golden/inventory-r
 
 Keep synthetic manifest changes inside the harness. The public preview has no fault-injection UI for these scenarios. Where the signal is too brief to observe or the needed harness hook is absent, record **NOT RUN** with the reason. The normal refresh action can itself move keyboard focus to Refresh, so controlled setup is required to validate the inside-details fallback. Preserve the synthetic original throughout the run and never modify or clear a real workspace.
 
+## Optional Android instrumentation smoke
+
+On the disposable debug device, install both debug APKs from the same commit, then run:
+
+```sh
+adb -s SERIAL shell am instrument -w -e inventory_a11y true com.embasic.escanner.android.test/com.embasic.escanner.android.NativePdfSmokeRunner
+```
+
+The smoke requires an empty originals directory and no saved workspace manifest. It uses the platform accessibility tree to find Refresh, request and verify input focus, activate it with Enter, and verify the localized result node has a polite live region. Capture the explicit `INVENTORY_A11Y_SMOKE PASS` marker for this case. The default invocation still runs the PDF smoke. This check covers the successful refresh in the empty workspace. A spoken TalkBack announcement, an external keyboard session and the synthetic error scenarios still require separate evidence.
+
 ## Synthetic fault evidence
 
 The Android JVM suite and the Windows headless runner reproduce the A11Y-03/04/06 state transitions using temporary directories. They exercise a missing manifest file, a changed manifest file and a close-before-completion sequence through the production refresh gate. Both check that the synthetic original is byte-identical afterward. Android's temporary manifest file is test input. The production Android adapter still reads SharedPreferences. The runners provide no live accessibility event, focus event or device acceptance evidence.

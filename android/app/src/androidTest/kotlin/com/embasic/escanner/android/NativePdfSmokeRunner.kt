@@ -16,12 +16,27 @@ import java.io.FileOutputStream
  * File URI resolver transport only: system SAF picker and DocumentsProvider remain separate gates.
  */
 class NativePdfSmokeRunner : Instrumentation() {
+    private var inventoryAccessibility = false
+
     override fun onCreate(arguments: Bundle?) {
         super.onCreate(arguments)
+        inventoryAccessibility = arguments?.getString("inventory_a11y") == "true"
         start()
     }
 
     override fun onStart() {
+        if (inventoryAccessibility) {
+            val result = Bundle()
+            try {
+                InventoryAccessibilitySmoke(this).run()
+                result.putString("stream", "\nINVENTORY_A11Y_SMOKE PASS input_focus=refresh live_region=polite\n")
+                finish(Activity.RESULT_OK, result)
+            } catch (error: Throwable) {
+                result.putString("stream", "\nINVENTORY_A11Y_SMOKE FAIL ${error.stackTraceToString()}\n")
+                finish(Activity.RESULT_CANCELED, result)
+            }
+            return
+        }
         val result = Bundle()
         try {
             runSmoke()
