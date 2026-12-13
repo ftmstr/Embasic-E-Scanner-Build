@@ -31,6 +31,17 @@ Both platform tests read [the bilingual UTF-8 trace](../tests/golden/inventory-r
 
 Keep synthetic manifest changes inside the harness. The public preview has no fault-injection UI for these scenarios. Where the signal is too brief to observe or the needed harness hook is absent, record **NOT RUN** with the reason. The normal refresh action can itself move keyboard focus to Refresh, so controlled setup is required to validate the inside-details fallback. Preserve the synthetic original throughout the run and never modify or clear a real workspace.
 
+## Optional WinUI read-only UI Automation snapshot
+
+In the isolated Windows desktop session, run the preview first. Enter the preview process ID from Task Manager in PowerShell, then take a snapshot:
+
+```powershell
+$previewPid = Read-Host 'E-Scanner WinUI preview process ID'
+dotnet run --project windows/Embasic.EScanner.InventoryUiaProbe/Embasic.EScanner.InventoryUiaProbe.csproj -c Release -- $previewPid
+```
+
+The tool reads the window's inventory status and Refresh button by explicit automation IDs. It prints the current accessible name, live-setting value when exposed, and whether Refresh is enabled, focusable and currently holds keyboard focus. The tool does not move focus, invoke controls or write application data. Use it before and after a manual keyboard action, and record the observations separately from UIA events and Narrator speech. A successful build only verifies the tool compiles.
+
 ## Optional Android instrumentation smoke
 
 On the disposable debug device, install both debug APKs from the same commit, then run:
