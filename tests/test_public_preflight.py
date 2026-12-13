@@ -149,6 +149,13 @@ class TestInventoryAccessibilityWiring(unittest.TestCase):
         self.assertIn('InventoryFocusTarget.DISCLOSURE -> disclosureFocus.requestFocus()', inventory)
         self.assertIn('InventoryFocusTarget.REFRESH -> refreshFocus.requestFocus()', inventory)
         self.assertIn('.verticalScroll(rememberScrollState()).focusable()', inventory)
+        compose_order = (
+            'liveRegion = LiveRegionMode.Polite',
+            'modifier = Modifier.focusRequester(disclosureFocus)',
+            '.verticalScroll(rememberScrollState()).focusable()',
+            'modifier = Modifier.focusRequester(refreshFocus)',
+        )
+        self.assertEqual(list(compose_order), sorted(compose_order, key=inventory.index))
         refresh = source[source.index('private fun refreshStorageInventory()'):source.index('private var uiPrefs')]
         eligibility = source[source.index('private val canRefreshStorage get()'):source.index('private fun refreshStorageInventory()')]
         self.assertIn('ownsLease = workspaceLease != null', eligibility)

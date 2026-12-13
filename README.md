@@ -10,6 +10,9 @@ This **PUBLIC** repository is the sole active engineering source of truth for fu
 ## Build boundaries
 `windows/` now contains C#/.NET 10 foundation contracts **and an actual WinUI 3 preview project** with local image import, thumbnail ordering and a first raster PDF export code path. `android/` now contains the Kotlin/Compose/Material 3 preview with multi-image import, private originals, thumbnail ordering and Android platform PDF export. Both preview projects are **not feature-complete** and remain subject to toolchain, transitive dependency rights and device verification. `docs/` holds public architecture and security notes. `tests/` holds only synthetic/golden fixtures. `.github/workflows/` contains separate, least-privilege CI jobs.
 
+## Accessibility acceptance
+- [Inventory refresh acceptance checklist](docs/INVENTORY-REFRESH-ACCESSIBILITY-ACCEPTANCE.md)
+
 ## Security
 **No automatic synchronization from private to public.** Before any source snapshot import: explicit allowlist, complete content/secret and license inspection, dependency/transitive audit, clean authorship and provenance, and independent approval. Use only generated synthetic fixtures. Never use private signing assets in CI.
 
