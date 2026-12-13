@@ -7,12 +7,29 @@ import org.junit.Test
 
 class WorkspaceHistoryStackTest {
     @Test fun inventoryRefreshJourneyPublishesOnlyChangedStatusAndKeepsDetailsUntilSuccess() {
+        val raw = checkNotNull(javaClass.getResourceAsStream("/inventory-refresh-journey-v2.tsv")) {
+            "Missing shared inventory-refresh-journey-v2.tsv"
+        }.bufferedReader(Charsets.UTF_8).use { it.readLines() }
+        assertEquals("# step\tstatus-en\tstatus-tr", raw.firstOrNull())
+        assertEquals(6, raw.size - 1)
+        val rows = raw.drop(1).map { it.split('\t') }
+        assertTrue(rows.all { it.size == 3 && it.none { field -> field.isBlank() } })
+        val english = rows.map { (step, en, _) -> "$step\t$en" }
+        val turkish = rows.map { (step, _, tr) -> "$step\t$tr" }
+        val priorEnglish = checkNotNull(javaClass.getResourceAsStream("/inventory-refresh-journey-v1.tsv"))
+            .bufferedReader(Charsets.UTF_8).use { it.readLines() }
+        assertEquals(listOf("# step\tstatus") + english, priorEnglish)
+        assertEquals(english, replayInventoryRefreshJourney(turkish = false))
+        assertEquals(turkish, replayInventoryRefreshJourney(turkish = true))
+    }
+
+    private fun replayInventoryRefreshJourney(turkish: Boolean): List<String> {
         val gate = StorageRefreshGate()
         val published = mutableListOf<String>()
         var previous = ""
         fun renderStatus(step: String, hasSnapshot: Boolean, otherBusy: Boolean = false) {
             val busy = gate.refreshing || otherBusy
-            val current = storageFreshnessWarning(false, hasSnapshot, gate.stale, !busy, busy,
+            val current = storageFreshnessWarning(turkish, hasSnapshot, gate.stale, !busy, busy,
                 gate.userRefreshInProgress, gate.userRefreshOutcome)
             if (current != previous) published.add("$step\t$current")
             previous = current
@@ -49,12 +66,7 @@ class WorkspaceHistoryStackTest {
         assertEquals(InventoryFocusTarget.NONE, inventoryFocusTarget(false, true, true))
         renderStatus("retry-succeeded", hasSnapshot = true)
         renderStatus("retry-succeeded-busy", hasSnapshot = true, otherBusy = true)
-        val raw = checkNotNull(javaClass.getResourceAsStream("/inventory-refresh-journey-v1.tsv")) {
-            "Missing shared inventory-refresh-journey-v1.tsv"
-        }.bufferedReader(Charsets.UTF_8).use { it.readLines() }
-        assertEquals("# step\tstatus", raw.firstOrNull())
-        assertEquals(6, raw.size - 1)
-        assertEquals(raw.drop(1), published)
+        return published
     }
 
     @Test fun refreshOutcomeBelongsOnlyToTheCompletedUserTicket() {

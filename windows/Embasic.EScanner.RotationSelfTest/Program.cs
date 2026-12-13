@@ -1435,54 +1435,67 @@ Console.WriteLine("PASS: TUR087 inventory collapse focus target matrix (8 cases)
     Console.WriteLine("PASS: TUR092 localized refresh outcomes and ticket ownership");
 }
 {
-    var journeyGate = new StorageRefreshGate();
-    var publishedStatuses = new List<string>();
-    var previousStatus = "";
-    void RenderJourneyStatus(string step, bool hasSnapshot, bool otherBusy = false)
+    List<string> ReplayInventoryRefreshJourney(bool turkish)
     {
-        bool busy = journeyGate.Refreshing || otherBusy;
-        var current = StorageFreshness.Warning(false, hasSnapshot, journeyGate.Stale, !busy, busy,
-            journeyGate.UserRefreshInProgress, journeyGate.UserRefreshOutcome);
-        if (current != previousStatus) publishedStatuses.Add($"{step}\t{current}");
-        previousStatus = current;
+        var journeyGate = new StorageRefreshGate();
+        var publishedStatuses = new List<string>();
+        var previousStatus = "";
+        void RenderJourneyStatus(string step, bool hasSnapshot, bool otherBusy = false)
+        {
+            bool busy = journeyGate.Refreshing || otherBusy;
+            var current = StorageFreshness.Warning(turkish, hasSnapshot, journeyGate.Stale, !busy, busy,
+                journeyGate.UserRefreshInProgress, journeyGate.UserRefreshOutcome);
+            if (current != previousStatus) publishedStatuses.Add($"{step}\t{current}");
+            previousStatus = current;
+        }
+        var openingJourneyTicket = journeyGate.Begin()!;
+        RenderJourneyStatus("opening", false);
+        Require(journeyGate.Complete(openingJourneyTicket, true, true), "opening completes");
+        journeyGate.ToggleDetails(true);
+        RenderJourneyStatus("opened", true);
+        var failingJourneyTicket = journeyGate.Begin(userInitiated: true)!;
+        RenderJourneyStatus("read-start", true);
+        RenderJourneyStatus("read-repeat", true);
+        Require(!journeyGate.Complete(failingJourneyTicket, true, false) && journeyGate.DetailsExpanded,
+            "read failure keeps details open");
+        RenderJourneyStatus("read-failed", true);
+        RenderJourneyStatus("read-failed-busy", true, otherBusy: true);
+
+        var changedJourneyTicket = journeyGate.Begin(userInitiated: true)!;
+        RenderJourneyStatus("manifest-check-start", true);
+        Require(!journeyGate.Complete(failingJourneyTicket, true, true), "late ticket cannot publish");
+        RenderJourneyStatus("late-result", true);
+        Require(!journeyGate.Complete(changedJourneyTicket, false, true) && journeyGate.DetailsExpanded,
+            "changed manifest keeps details open");
+        RenderJourneyStatus("manifest-changed", true);
+
+        var retryJourneyTicket = journeyGate.Begin(userInitiated: true)!;
+        RenderJourneyStatus("retry-start", true);
+        bool journeyWasExpanded = journeyGate.DetailsExpanded;
+        Require(journeyWasExpanded && journeyGate.Complete(retryJourneyTicket, true, true) &&
+            !journeyGate.DetailsExpanded, "successful retry closes details");
+        Require(InventoryFocus.Target(journeyWasExpanded, true, true) == InventoryFocusTarget.Disclosure &&
+            InventoryFocus.Target(journeyWasExpanded, false, true) == InventoryFocusTarget.Refresh &&
+            InventoryFocus.Target(false, true, true) == InventoryFocusTarget.None, "accepted retry focus priority");
+        RenderJourneyStatus("retry-succeeded", true);
+        RenderJourneyStatus("retry-succeeded-busy", true, otherBusy: true);
+        return publishedStatuses;
     }
-    var openingJourneyTicket = journeyGate.Begin()!;
-    RenderJourneyStatus("opening", false);
-    Require(journeyGate.Complete(openingJourneyTicket, true, true), "opening completes");
-    journeyGate.ToggleDetails(true);
-    RenderJourneyStatus("opened", true);
-    var failingJourneyTicket = journeyGate.Begin(userInitiated: true)!;
-    RenderJourneyStatus("read-start", true);
-    RenderJourneyStatus("read-repeat", true);
-    Require(!journeyGate.Complete(failingJourneyTicket, true, false) && journeyGate.DetailsExpanded,
-        "read failure keeps details open");
-    RenderJourneyStatus("read-failed", true);
-    RenderJourneyStatus("read-failed-busy", true, otherBusy: true);
 
-    var changedJourneyTicket = journeyGate.Begin(userInitiated: true)!;
-    RenderJourneyStatus("manifest-check-start", true);
-    Require(!journeyGate.Complete(failingJourneyTicket, true, true), "late ticket cannot publish");
-    RenderJourneyStatus("late-result", true);
-    Require(!journeyGate.Complete(changedJourneyTicket, false, true) && journeyGate.DetailsExpanded,
-        "changed manifest keeps details open");
-    RenderJourneyStatus("manifest-changed", true);
-
-    var retryJourneyTicket = journeyGate.Begin(userInitiated: true)!;
-    RenderJourneyStatus("retry-start", true);
-    bool journeyWasExpanded = journeyGate.DetailsExpanded;
-    Require(journeyWasExpanded && journeyGate.Complete(retryJourneyTicket, true, true) &&
-        !journeyGate.DetailsExpanded, "successful retry closes details");
-    Require(InventoryFocus.Target(journeyWasExpanded, true, true) == InventoryFocusTarget.Disclosure &&
-        InventoryFocus.Target(journeyWasExpanded, false, true) == InventoryFocusTarget.Refresh &&
-        InventoryFocus.Target(false, true, true) == InventoryFocusTarget.None, "accepted retry focus priority");
-    RenderJourneyStatus("retry-succeeded", true);
-    RenderJourneyStatus("retry-succeeded-busy", true, otherBusy: true);
-    var journeyFixture = Path.Combine(AppContext.BaseDirectory, "inventory-refresh-journey-v1.tsv");
-    Require(File.Exists(journeyFixture), "shared inventory refresh fixture copied");
+    var journeyFixture = Path.Combine(AppContext.BaseDirectory, "inventory-refresh-journey-v2.tsv");
+    Require(File.Exists(journeyFixture), "shared bilingual inventory refresh fixture copied");
     var expectedJourney = File.ReadAllLines(journeyFixture, System.Text.Encoding.UTF8);
-    Require(expectedJourney.Length == 7 && expectedJourney[0] == "# step\tstatus", "fixture schema and row count");
-    Require(publishedStatuses.SequenceEqual(expectedJourney.Skip(1)), "refresh journey matches six fixture rows");
-    Console.WriteLine("PASS: shared inventory-refresh-journey-v1.tsv");
+    Require(expectedJourney.Length == 7 && expectedJourney[0] == "# step\tstatus-en\tstatus-tr", "fixture schema and row count");
+    var rows = expectedJourney.Skip(1).Select(row => row.Split('\t')).ToArray();
+    Require(rows.All(row => row.Length == 3 && row.All(field => !string.IsNullOrWhiteSpace(field))), "nonempty fixture fields");
+    string[] english = rows.Select(row => $"{row[0]}\t{row[1]}").ToArray();
+    string[] turkish = rows.Select(row => $"{row[0]}\t{row[2]}").ToArray();
+    var priorEnglishPath = Path.Combine(AppContext.BaseDirectory, "inventory-refresh-journey-v1.tsv");
+    Require(File.ReadAllLines(priorEnglishPath, System.Text.Encoding.UTF8).SequenceEqual(new[] { "# step\tstatus" }.Concat(english)),
+        "v2 English retains the v1 contract");
+    Require(ReplayInventoryRefreshJourney(false).SequenceEqual(english), "English refresh journey matches six fixture rows");
+    Require(ReplayInventoryRefreshJourney(true).SequenceEqual(turkish), "Turkish refresh journey matches six fixture rows");
+    Console.WriteLine("PASS: TUR095 shared inventory-refresh-journey-v2.tsv (TR/EN, 6 transitions each)");
     Console.WriteLine("PASS: TUR093 complete inventory refresh journey and focus priority (6 status transitions)");
 }
 return 0;

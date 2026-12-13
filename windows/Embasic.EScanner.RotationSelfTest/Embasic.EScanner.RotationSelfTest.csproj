@@ -78,5 +78,7 @@
           Link="hardware-evidence-ingest-v1.tsv" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../tests/golden/inventory-refresh-journey-v1.tsv"
           Link="inventory-refresh-journey-v1.tsv" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../tests/golden/inventory-refresh-journey-v2.tsv"
+          Link="inventory-refresh-journey-v2.tsv" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
