@@ -1434,4 +1434,58 @@ Console.WriteLine("PASS: TUR087 inventory collapse focus target matrix (8 cases)
             "Storage inventory refresh failed. The displayed inventory may be out of date.", "busy change leaves the same outcome message");
     Console.WriteLine("PASS: TUR092 localized refresh outcomes and ticket ownership");
 }
+{
+    var journeyGate = new StorageRefreshGate();
+    var publishedStatuses = new List<string>();
+    var previousStatus = "";
+    void RenderJourneyStatus(bool hasSnapshot, bool otherBusy = false)
+    {
+        bool busy = journeyGate.Refreshing || otherBusy;
+        var current = StorageFreshness.Warning(false, hasSnapshot, journeyGate.Stale, !busy, busy,
+            journeyGate.UserRefreshInProgress, journeyGate.UserRefreshOutcome);
+        if (current != previousStatus) publishedStatuses.Add(current);
+        previousStatus = current;
+    }
+    var openingJourneyTicket = journeyGate.Begin()!;
+    RenderJourneyStatus(false);
+    Require(journeyGate.Complete(openingJourneyTicket, true, true), "opening completes");
+    journeyGate.ToggleDetails(true);
+    RenderJourneyStatus(true);
+    var failingJourneyTicket = journeyGate.Begin(userInitiated: true)!;
+    RenderJourneyStatus(true);
+    RenderJourneyStatus(true);
+    Require(!journeyGate.Complete(failingJourneyTicket, true, false) && journeyGate.DetailsExpanded,
+        "read failure keeps details open");
+    RenderJourneyStatus(true);
+    RenderJourneyStatus(true, otherBusy: true);
+
+    var changedJourneyTicket = journeyGate.Begin(userInitiated: true)!;
+    RenderJourneyStatus(true);
+    Require(!journeyGate.Complete(failingJourneyTicket, true, true), "late ticket cannot publish");
+    RenderJourneyStatus(true);
+    Require(!journeyGate.Complete(changedJourneyTicket, false, true) && journeyGate.DetailsExpanded,
+        "changed manifest keeps details open");
+    RenderJourneyStatus(true);
+
+    var retryJourneyTicket = journeyGate.Begin(userInitiated: true)!;
+    RenderJourneyStatus(true);
+    bool journeyWasExpanded = journeyGate.DetailsExpanded;
+    Require(journeyWasExpanded && journeyGate.Complete(retryJourneyTicket, true, true) &&
+        !journeyGate.DetailsExpanded, "successful retry closes details");
+    Require(InventoryFocus.Target(journeyWasExpanded, true, true) == InventoryFocusTarget.Disclosure &&
+        InventoryFocus.Target(journeyWasExpanded, false, true) == InventoryFocusTarget.Refresh &&
+        InventoryFocus.Target(false, true, true) == InventoryFocusTarget.None, "accepted retry focus priority");
+    RenderJourneyStatus(true);
+    RenderJourneyStatus(true, otherBusy: true);
+    Require(publishedStatuses.SequenceEqual(new[]
+    {
+        "Refreshing storage inventory.",
+        "Storage inventory refresh failed. The displayed inventory may be out of date.",
+        "Refreshing storage inventory.",
+        "Refresh discarded because the manifest changed. The displayed inventory may be out of date.",
+        "Refreshing storage inventory.",
+        "Storage inventory refreshed."
+    }), "refresh journey yields six distinct consecutive status transitions");
+    Console.WriteLine("PASS: TUR093 complete inventory refresh journey and focus priority (6 status transitions)");
+}
 return 0;

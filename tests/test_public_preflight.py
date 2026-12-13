@@ -129,6 +129,7 @@ class TestInventoryAccessibilityWiring(unittest.TestCase):
         start = source.index('Text(storageSnapshot?.summary(')
         end = source.index('if (busy) Text(AppStrings.get(StringKey.STATUS_BUSY', start)
         inventory = source[start:end]
+        self.assertEqual(inventory.count('liveRegion = LiveRegionMode.Polite'), 1)
         self.assertLess(inventory.index('liveRegion = LiveRegionMode.Polite'),
                         inventory.index('storageGate.toggleDetails('))
         self.assertIn('storageFreshnessWarning(lang == AppLanguage.TR, storageSnapshot != null,', inventory)
@@ -173,6 +174,7 @@ class TestInventoryAccessibilityWiring(unittest.TestCase):
         self.assertEqual(sorted((warning, toggle, details, refresh), key=names.index),
                          [warning, toggle, details, refresh])
         self.assertEqual(elements[warning].get('AutomationProperties.LiveSetting'), 'Polite')
+        self.assertEqual([node for node in tree.iter() if node.get('AutomationProperties.LiveSetting')], [elements[warning]])
         self.assertEqual(elements[details].get('IsTabStop'), 'True')
         self.assertEqual(elements[details].get('Visibility'), 'Collapsed')
         code = (desktop / 'MainWindow.xaml.cs').read_text(encoding='utf-8')

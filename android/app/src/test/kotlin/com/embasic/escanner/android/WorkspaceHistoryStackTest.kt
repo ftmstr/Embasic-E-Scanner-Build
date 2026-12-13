@@ -6,6 +6,59 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WorkspaceHistoryStackTest {
+    @Test fun inventoryRefreshJourneyPublishesOnlyChangedStatusAndKeepsDetailsUntilSuccess() {
+        val gate = StorageRefreshGate()
+        val published = mutableListOf<String>()
+        var previous = ""
+        fun renderStatus(hasSnapshot: Boolean, otherBusy: Boolean = false) {
+            val busy = gate.refreshing || otherBusy
+            val current = storageFreshnessWarning(false, hasSnapshot, gate.stale, !busy, busy,
+                gate.userRefreshInProgress, gate.userRefreshOutcome)
+            if (current != previous) published.add(current)
+            previous = current
+        }
+        val opening = checkNotNull(gate.begin())
+        renderStatus(hasSnapshot = false)
+        assertTrue(gate.complete(opening, true, true))
+        gate.toggleDetails(true)
+        renderStatus(hasSnapshot = true)
+        val failing = checkNotNull(gate.begin(userInitiated = true))
+        renderStatus(hasSnapshot = true)
+        renderStatus(hasSnapshot = true)
+        assertFalse(gate.complete(failing, true, false))
+        assertTrue(gate.detailsExpanded)
+        renderStatus(hasSnapshot = true)
+        renderStatus(hasSnapshot = true, otherBusy = true)
+
+        val changed = checkNotNull(gate.begin(userInitiated = true))
+        renderStatus(hasSnapshot = true)
+        assertFalse(gate.complete(failing, true, true))
+        renderStatus(hasSnapshot = true)
+        assertFalse(gate.complete(changed, false, true))
+        assertTrue(gate.detailsExpanded)
+        renderStatus(hasSnapshot = true)
+
+        val retry = checkNotNull(gate.begin(userInitiated = true))
+        renderStatus(hasSnapshot = true)
+        val wasExpanded = gate.detailsExpanded
+        assertTrue(wasExpanded)
+        assertTrue(gate.complete(retry, true, true))
+        assertFalse(gate.detailsExpanded)
+        assertEquals(InventoryFocusTarget.DISCLOSURE, inventoryFocusTarget(wasExpanded, true, true))
+        assertEquals(InventoryFocusTarget.REFRESH, inventoryFocusTarget(wasExpanded, false, true))
+        assertEquals(InventoryFocusTarget.NONE, inventoryFocusTarget(false, true, true))
+        renderStatus(hasSnapshot = true)
+        renderStatus(hasSnapshot = true, otherBusy = true)
+        assertEquals(listOf(
+            "Refreshing storage inventory.",
+            "Storage inventory refresh failed. The displayed inventory may be out of date.",
+            "Refreshing storage inventory.",
+            "Refresh discarded because the manifest changed. The displayed inventory may be out of date.",
+            "Refreshing storage inventory.",
+            "Storage inventory refreshed."
+        ), published)
+    }
+
     @Test fun refreshOutcomeBelongsOnlyToTheCompletedUserTicket() {
         val gate = StorageRefreshGate()
         val opening = checkNotNull(gate.begin())
