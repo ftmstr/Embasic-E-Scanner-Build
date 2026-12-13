@@ -10,36 +10,36 @@ class WorkspaceHistoryStackTest {
         val gate = StorageRefreshGate()
         val published = mutableListOf<String>()
         var previous = ""
-        fun renderStatus(hasSnapshot: Boolean, otherBusy: Boolean = false) {
+        fun renderStatus(step: String, hasSnapshot: Boolean, otherBusy: Boolean = false) {
             val busy = gate.refreshing || otherBusy
             val current = storageFreshnessWarning(false, hasSnapshot, gate.stale, !busy, busy,
                 gate.userRefreshInProgress, gate.userRefreshOutcome)
-            if (current != previous) published.add(current)
+            if (current != previous) published.add("$step\t$current")
             previous = current
         }
         val opening = checkNotNull(gate.begin())
-        renderStatus(hasSnapshot = false)
+        renderStatus("opening", hasSnapshot = false)
         assertTrue(gate.complete(opening, true, true))
         gate.toggleDetails(true)
-        renderStatus(hasSnapshot = true)
+        renderStatus("opened", hasSnapshot = true)
         val failing = checkNotNull(gate.begin(userInitiated = true))
-        renderStatus(hasSnapshot = true)
-        renderStatus(hasSnapshot = true)
+        renderStatus("read-start", hasSnapshot = true)
+        renderStatus("read-repeat", hasSnapshot = true)
         assertFalse(gate.complete(failing, true, false))
         assertTrue(gate.detailsExpanded)
-        renderStatus(hasSnapshot = true)
-        renderStatus(hasSnapshot = true, otherBusy = true)
+        renderStatus("read-failed", hasSnapshot = true)
+        renderStatus("read-failed-busy", hasSnapshot = true, otherBusy = true)
 
         val changed = checkNotNull(gate.begin(userInitiated = true))
-        renderStatus(hasSnapshot = true)
+        renderStatus("manifest-check-start", hasSnapshot = true)
         assertFalse(gate.complete(failing, true, true))
-        renderStatus(hasSnapshot = true)
+        renderStatus("late-result", hasSnapshot = true)
         assertFalse(gate.complete(changed, false, true))
         assertTrue(gate.detailsExpanded)
-        renderStatus(hasSnapshot = true)
+        renderStatus("manifest-changed", hasSnapshot = true)
 
         val retry = checkNotNull(gate.begin(userInitiated = true))
-        renderStatus(hasSnapshot = true)
+        renderStatus("retry-start", hasSnapshot = true)
         val wasExpanded = gate.detailsExpanded
         assertTrue(wasExpanded)
         assertTrue(gate.complete(retry, true, true))
@@ -47,16 +47,14 @@ class WorkspaceHistoryStackTest {
         assertEquals(InventoryFocusTarget.DISCLOSURE, inventoryFocusTarget(wasExpanded, true, true))
         assertEquals(InventoryFocusTarget.REFRESH, inventoryFocusTarget(wasExpanded, false, true))
         assertEquals(InventoryFocusTarget.NONE, inventoryFocusTarget(false, true, true))
-        renderStatus(hasSnapshot = true)
-        renderStatus(hasSnapshot = true, otherBusy = true)
-        assertEquals(listOf(
-            "Refreshing storage inventory.",
-            "Storage inventory refresh failed. The displayed inventory may be out of date.",
-            "Refreshing storage inventory.",
-            "Refresh discarded because the manifest changed. The displayed inventory may be out of date.",
-            "Refreshing storage inventory.",
-            "Storage inventory refreshed."
-        ), published)
+        renderStatus("retry-succeeded", hasSnapshot = true)
+        renderStatus("retry-succeeded-busy", hasSnapshot = true, otherBusy = true)
+        val raw = checkNotNull(javaClass.getResourceAsStream("/inventory-refresh-journey-v1.tsv")) {
+            "Missing shared inventory-refresh-journey-v1.tsv"
+        }.bufferedReader(Charsets.UTF_8).use { it.readLines() }
+        assertEquals("# step\tstatus", raw.firstOrNull())
+        assertEquals(6, raw.size - 1)
+        assertEquals(raw.drop(1), published)
     }
 
     @Test fun refreshOutcomeBelongsOnlyToTheCompletedUserTicket() {

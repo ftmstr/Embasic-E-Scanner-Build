@@ -76,5 +76,7 @@
     <Compile Include="../Embasic.EScanner.Desktop/HardwareEvidenceIngestAndGateClosureContract.cs" Link="HardwareEvidenceIngestAndGateClosureContract.cs" />
     <None Include="../../tests/golden/hardware-evidence-ingest-v1.tsv"
           Link="hardware-evidence-ingest-v1.tsv" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../tests/golden/inventory-refresh-journey-v1.tsv"
+          Link="inventory-refresh-journey-v1.tsv" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
