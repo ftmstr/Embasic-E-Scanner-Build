@@ -330,17 +330,27 @@ internal fun canRefreshStorageInventory(
     restored: Boolean
 ): Boolean = !busy && workspaceOpen && ownsLease && restored
 
+internal enum class StorageRefreshOutcome { REFRESHED, FAILED, MANIFEST_CHANGED }
+
 internal fun storageFreshnessWarning(
     turkish: Boolean,
     hasSnapshot: Boolean,
     stale: Boolean,
     refreshAvailable: Boolean,
     busy: Boolean,
-    userRefreshInProgress: Boolean = false
+    userRefreshInProgress: Boolean = false,
+    outcome: StorageRefreshOutcome? = null
 ): String {
     if (userRefreshInProgress) return if (turkish) "Depolama envanteri yenileniyor." else "Refreshing storage inventory."
-    if (!hasSnapshot || !stale) return ""
     val warning = if (turkish) "Gösterilen envanter eski olabilir." else "The displayed inventory may be out of date."
+    val result = when (outcome) {
+        StorageRefreshOutcome.REFRESHED -> if (turkish) "Depolama envanteri yenilendi." else "Storage inventory refreshed."
+        StorageRefreshOutcome.FAILED -> if (turkish) "Depolama envanteri yenilenemedi." else "Storage inventory refresh failed."
+        StorageRefreshOutcome.MANIFEST_CHANGED -> if (turkish) "Manifest değiştiği için yenileme uygulanmadı." else "Refresh discarded because the manifest changed."
+        null -> null
+    }
+    if (result != null) return if (hasSnapshot && stale) "$result $warning" else result
+    if (!hasSnapshot || !stale) return ""
     val guidance = when {
         refreshAvailable -> if (turkish) "Depolamayı yenileyin." else "Refresh storage."
         busy -> if (turkish) "Bir işlem sürüyor." else "An operation is in progress."
@@ -372,6 +382,8 @@ internal class StorageRefreshGate {
         private set
     val refreshing get() = active != null
     val userRefreshInProgress get() = active?.userInitiated == true
+    var userRefreshOutcome: StorageRefreshOutcome? = null
+        private set
     var detailsExpanded = false
         private set
     fun toggleDetails(hasDetails: Boolean) {
@@ -381,18 +393,35 @@ internal class StorageRefreshGate {
         if (closed || active != null) return null
         invalidated = false
         stale = true
+        userRefreshOutcome = null
         return Ticket(userInitiated).also { active = it }
     }
-    fun invalidate() { invalidated = true; stale = true }
+    fun invalidate() {
+        invalidated = true
+        stale = true
+        userRefreshOutcome = null
+    }
     fun owns(ticket: Ticket): Boolean = !closed && active === ticket
     fun complete(ticket: Ticket, sameManifest: Boolean, success: Boolean): Boolean {
         if (!owns(ticket)) return false
         active = null
         stale = invalidated || !sameManifest || !success
+        if (ticket.userInitiated) {
+            userRefreshOutcome = when {
+                !success -> StorageRefreshOutcome.FAILED
+                stale -> StorageRefreshOutcome.MANIFEST_CHANGED
+                else -> StorageRefreshOutcome.REFRESHED
+            }
+        }
         if (!stale) detailsExpanded = false
         return !stale
     }
-    fun close() { closed = true; active = null; stale = true }
+    fun close() {
+        closed = true
+        active = null
+        stale = true
+        userRefreshOutcome = null
+    }
 }
 
 // Cache-level optimistic guard; not a filesystem CAS or a cross-process guarantee.

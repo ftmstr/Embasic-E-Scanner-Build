@@ -321,14 +321,24 @@ internal static class RetiredStorageInventory
     }
 }
 
+internal enum StorageRefreshOutcome { Refreshed, Failed, ManifestChanged }
+
 internal static class StorageFreshness
 {
     internal static string Warning(bool turkish, bool hasSnapshot, bool stale, bool refreshAvailable, bool busy,
-        bool userRefreshInProgress = false)
+        bool userRefreshInProgress = false, StorageRefreshOutcome? outcome = null)
     {
         if (userRefreshInProgress) return turkish ? "Depolama envanteri yenileniyor." : "Refreshing storage inventory.";
-        if (!hasSnapshot || !stale) return "";
         var warning = turkish ? "Gösterilen envanter eski olabilir." : "The displayed inventory may be out of date.";
+        var result = outcome switch
+        {
+            StorageRefreshOutcome.Refreshed => turkish ? "Depolama envanteri yenilendi." : "Storage inventory refreshed.",
+            StorageRefreshOutcome.Failed => turkish ? "Depolama envanteri yenilenemedi." : "Storage inventory refresh failed.",
+            StorageRefreshOutcome.ManifestChanged => turkish ? "Manifest değiştiği için yenileme uygulanmadı." : "Refresh discarded because the manifest changed.",
+            _ => null
+        };
+        if (result != null) return hasSnapshot && stale ? $"{result} {warning}" : result;
+        if (!hasSnapshot || !stale) return "";
         var guidance = refreshAvailable
             ? (turkish ? "Depolamayı yenileyin." : "Refresh storage.")
             : busy
@@ -362,6 +372,7 @@ internal sealed class StorageRefreshGate
     internal bool Stale { get; private set; } = true;
     internal bool Refreshing => _active != null;
     internal bool UserRefreshInProgress => _active?.UserInitiated == true;
+    internal StorageRefreshOutcome? UserRefreshOutcome { get; private set; }
     internal bool DetailsExpanded { get; private set; }
     internal void ToggleDetails(bool hasDetails)
     {
@@ -374,19 +385,37 @@ internal sealed class StorageRefreshGate
         if (_closed || _active != null) return null;
         _invalidated = false;
         Stale = true;
+        UserRefreshOutcome = null;
         return _active = new Ticket(userInitiated);
     }
-    internal void Invalidate() { _invalidated = true; Stale = true; }
+    internal void Invalidate()
+    {
+        _invalidated = true;
+        Stale = true;
+        UserRefreshOutcome = null;
+    }
     internal bool Owns(Ticket ticket) => !_closed && ReferenceEquals(_active, ticket);
     internal bool Complete(Ticket ticket, bool sameManifest, bool success)
     {
         if (!Owns(ticket)) return false;
         _active = null;
         Stale = _invalidated || !sameManifest || !success;
+        if (ticket.UserInitiated)
+        {
+            if (!success) UserRefreshOutcome = StorageRefreshOutcome.Failed;
+            else if (Stale) UserRefreshOutcome = StorageRefreshOutcome.ManifestChanged;
+            else UserRefreshOutcome = StorageRefreshOutcome.Refreshed;
+        }
         if (!Stale) DetailsExpanded = false;
         return !Stale;
     }
-    internal void Close() { _closed = true; _active = null; Stale = true; }
+    internal void Close()
+    {
+        _closed = true;
+        _active = null;
+        Stale = true;
+        UserRefreshOutcome = null;
+    }
 }
 
 internal static class StorageManifestSnapshot

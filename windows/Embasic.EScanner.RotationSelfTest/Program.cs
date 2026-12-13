@@ -1387,4 +1387,51 @@ Console.WriteLine("PASS: TUR087 inventory collapse focus target matrix (8 cases)
         "closed session does not announce late completion");
     Console.WriteLine("PASS: TUR091 user refresh live status and ticket transitions");
 }
+{
+    var outcomeGate = new StorageRefreshGate();
+    Require(outcomeGate.Complete(outcomeGate.Begin()!, true, true) && outcomeGate.UserRefreshOutcome == null,
+        "opening has no user outcome");
+    var completedOutcomeTicket = outcomeGate.Begin(userInitiated: true)!;
+    Require(outcomeGate.Complete(completedOutcomeTicket, true, true) &&
+        outcomeGate.UserRefreshOutcome == StorageRefreshOutcome.Refreshed, "successful user outcome");
+    Require(!outcomeGate.Complete(completedOutcomeTicket, false, false) &&
+        outcomeGate.UserRefreshOutcome == StorageRefreshOutcome.Refreshed, "duplicate cannot overwrite success");
+    var failingOutcomeTicket = outcomeGate.Begin(userInitiated: true)!;
+    Require(!outcomeGate.Complete(completedOutcomeTicket, true, true) &&
+        outcomeGate.UserRefreshOutcome == null, "late completion while next user ticket runs");
+    outcomeGate.ToggleDetails(true);
+    Require(!outcomeGate.Complete(failingOutcomeTicket, false, false) &&
+        outcomeGate.UserRefreshOutcome == StorageRefreshOutcome.Failed && outcomeGate.DetailsExpanded,
+        "failed refresh retains details");
+    Require(!outcomeGate.Complete(outcomeGate.Begin(userInitiated: true)!, false, true) &&
+        outcomeGate.UserRefreshOutcome == StorageRefreshOutcome.ManifestChanged && outcomeGate.DetailsExpanded,
+        "manifest mismatch retains details");
+    var invalidatedOutcomeTicket = outcomeGate.Begin(userInitiated: true)!;
+    outcomeGate.Invalidate();
+    Require(!outcomeGate.Complete(invalidatedOutcomeTicket, true, true) &&
+        outcomeGate.UserRefreshOutcome == StorageRefreshOutcome.ManifestChanged, "invalidated read is discarded");
+    outcomeGate.Invalidate();
+    Require(outcomeGate.UserRefreshOutcome == null, "invalidation clears prior outcome");
+    var closeOutcomeTicket = outcomeGate.Begin(userInitiated: true)!;
+    outcomeGate.Close();
+    Require(!outcomeGate.Complete(closeOutcomeTicket, true, true) && outcomeGate.UserRefreshOutcome == null,
+        "closed view rejects late result");
+    var outcomeExamples = new (StorageRefreshOutcome Outcome, string Tr, string En)[]
+    {
+        (StorageRefreshOutcome.Refreshed, "Depolama envanteri yenilendi.", "Storage inventory refreshed."),
+        (StorageRefreshOutcome.Failed, "Depolama envanteri yenilenemedi.", "Storage inventory refresh failed."),
+        (StorageRefreshOutcome.ManifestChanged, "Manifest değiştiği için yenileme uygulanmadı.", "Refresh discarded because the manifest changed.")
+    };
+    foreach (var example in outcomeExamples)
+    {
+        Require(StorageFreshness.Warning(true, false, true, false, false, outcome: example.Outcome) == example.Tr,
+            "Turkish refresh outcome without snapshot");
+        Require(StorageFreshness.Warning(false, false, true, false, false, outcome: example.Outcome) == example.En,
+            "English refresh outcome without snapshot");
+    }
+    foreach (bool otherBusy in new[] { false, true })
+        Require(StorageFreshness.Warning(false, true, true, !otherBusy, otherBusy, outcome: StorageRefreshOutcome.Failed) ==
+            "Storage inventory refresh failed. The displayed inventory may be out of date.", "busy change leaves the same outcome message");
+    Console.WriteLine("PASS: TUR092 localized refresh outcomes and ticket ownership");
+}
 return 0;

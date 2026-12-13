@@ -329,7 +329,8 @@ class MainActivity : Activity() {
                         Text(
                             storageFreshnessWarning(lang == AppLanguage.TR, storageSnapshot != null,
                                 storageStale, refreshAvailable, busy,
-                                userRefreshInProgress = busy && storageGate.userRefreshInProgress),
+                                userRefreshInProgress = busy && storageGate.userRefreshInProgress,
+                                outcome = storageGate.userRefreshOutcome),
                             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                             color = MaterialTheme.colorScheme.tertiary,
                             style = MaterialTheme.typography.bodySmall,

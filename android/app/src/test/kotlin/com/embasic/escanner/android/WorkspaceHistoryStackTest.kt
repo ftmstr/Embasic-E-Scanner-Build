@@ -6,6 +6,56 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WorkspaceHistoryStackTest {
+    @Test fun refreshOutcomeBelongsOnlyToTheCompletedUserTicket() {
+        val gate = StorageRefreshGate()
+        val opening = checkNotNull(gate.begin())
+        assertTrue(gate.complete(opening, true, true))
+        assertEquals(null, gate.userRefreshOutcome)
+        val refreshed = checkNotNull(gate.begin(userInitiated = true))
+        assertTrue(gate.complete(refreshed, true, true))
+        assertEquals(StorageRefreshOutcome.REFRESHED, gate.userRefreshOutcome)
+        assertFalse(gate.complete(refreshed, false, false))
+        assertEquals(StorageRefreshOutcome.REFRESHED, gate.userRefreshOutcome)
+        val failing = checkNotNull(gate.begin(userInitiated = true))
+        assertEquals(null, gate.userRefreshOutcome)
+        assertFalse(gate.complete(refreshed, true, true))
+        assertEquals(null, gate.userRefreshOutcome)
+        gate.toggleDetails(true)
+        assertFalse(gate.complete(failing, false, false))
+        assertEquals(StorageRefreshOutcome.FAILED, gate.userRefreshOutcome)
+        assertTrue(gate.detailsExpanded)
+        val changed = checkNotNull(gate.begin(userInitiated = true))
+        assertFalse(gate.complete(changed, false, true))
+        assertEquals(StorageRefreshOutcome.MANIFEST_CHANGED, gate.userRefreshOutcome)
+        assertTrue(gate.detailsExpanded)
+        val invalidated = checkNotNull(gate.begin(userInitiated = true))
+        gate.invalidate()
+        assertFalse(gate.complete(invalidated, true, true))
+        assertEquals(StorageRefreshOutcome.MANIFEST_CHANGED, gate.userRefreshOutcome)
+        gate.invalidate()
+        assertEquals(null, gate.userRefreshOutcome)
+        val closing = checkNotNull(gate.begin(userInitiated = true))
+        gate.close()
+        assertFalse(gate.complete(closing, true, true))
+        assertEquals(null, gate.userRefreshOutcome)
+    }
+
+    @Test fun refreshOutcomesAreLocalizedAndStableAcrossUnrelatedBusyChanges() {
+        val examples = mapOf(
+            StorageRefreshOutcome.REFRESHED to ("Depolama envanteri yenilendi." to "Storage inventory refreshed."),
+            StorageRefreshOutcome.FAILED to ("Depolama envanteri yenilenemedi." to "Storage inventory refresh failed."),
+            StorageRefreshOutcome.MANIFEST_CHANGED to ("Manifest değiştiği için yenileme uygulanmadı." to "Refresh discarded because the manifest changed.")
+        )
+        for ((outcome, texts) in examples) {
+            assertEquals(texts.first, storageFreshnessWarning(true, false, true, false, false, outcome = outcome))
+            assertEquals(texts.second, storageFreshnessWarning(false, false, true, false, false, outcome = outcome))
+        }
+        val expected = "Storage inventory refresh failed. The displayed inventory may be out of date."
+        for (busy in listOf(false, true))
+            assertEquals(expected, storageFreshnessWarning(false, true, true, !busy, busy,
+                outcome = StorageRefreshOutcome.FAILED))
+    }
+
     @Test fun refreshStatusTracksOnlyTheActiveUserTicket() {
         val gate = StorageRefreshGate()
         val startup = checkNotNull(gate.begin())

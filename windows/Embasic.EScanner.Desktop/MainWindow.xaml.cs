@@ -153,7 +153,7 @@ public sealed partial class MainWindow : Window
         bool refreshAvailable = CanRefreshStorage;
         var freshnessText = StorageFreshness.Warning(
             tr, _storageSnapshot != null, _storageGate.Stale, refreshAvailable, _busy,
-            _storageGate.UserRefreshInProgress);
+            _storageGate.UserRefreshInProgress, _storageGate.UserRefreshOutcome);
         if (StorageFreshnessText.Text != freshnessText) StorageFreshnessText.Text = freshnessText;
         var detail = _storageSnapshot?.Unreferenced?.DetailText(tr) ?? "";
         var detailLabel = tr ? "Aday ayrıntıları (salt okunur)" : "Candidate details (read-only)";
