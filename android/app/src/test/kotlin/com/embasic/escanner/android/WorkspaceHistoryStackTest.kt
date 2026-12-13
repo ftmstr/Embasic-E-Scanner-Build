@@ -6,6 +6,51 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WorkspaceHistoryStackTest {
+    @Test fun syntheticRefreshFaultsPreserveOriginalAndRejectUnownedCompletion() {
+        val root = java.nio.file.Files.createTempDirectory("escanner-refresh-evidence")
+        try {
+            val original = root.resolve("01234567-89ab-4def-8123-456789abcdef.png")
+            val bytes = byteArrayOf(1, 4, 9, 16)
+            java.nio.file.Files.write(original, bytes)
+            val sha = java.security.MessageDigest.getInstance("SHA-256").digest(bytes)
+                .joinToString("") { "%02x".format(it.toInt() and 255) }
+            val manifest = root.resolve("synthetic-manifest.txt")
+            java.nio.file.Files.writeString(manifest, "")
+            val before = java.nio.file.Files.readString(manifest)
+            assertEquals(1, RetiredStorageInventory.inspect(root, before).unreferenced?.count)
+
+            val gate = StorageRefreshGate()
+            assertTrue(gate.complete(checkNotNull(gate.begin()), true, true))
+            gate.toggleDetails(true)
+            val failed = checkNotNull(gate.begin(userInitiated = true))
+            val missingRead = runCatching { java.nio.file.Files.readString(root.resolve("missing-manifest.txt")) }
+            assertTrue(missingRead.exceptionOrNull() is java.nio.file.NoSuchFileException)
+            assertFalse(gate.complete(failed, true, missingRead.isSuccess))
+            assertEquals(StorageRefreshOutcome.FAILED, gate.userRefreshOutcome)
+            assertTrue(gate.detailsExpanded && gate.stale)
+            assertFalse(gate.complete(failed, true, true))
+            assertEquals(StorageRefreshOutcome.FAILED, gate.userRefreshOutcome)
+
+            val changed = checkNotNull(gate.begin(userInitiated = true))
+            val snapshot = RetiredStorageInventory.inspect(root, before)
+            assertEquals(1, snapshot.unreferenced?.count)
+            java.nio.file.Files.writeString(manifest, "${original.fileName}:$sha")
+            val same = before == java.nio.file.Files.readString(manifest)
+            assertFalse(same)
+            assertFalse(gate.complete(changed, same, true))
+            assertEquals(StorageRefreshOutcome.MANIFEST_CHANGED, gate.userRefreshOutcome)
+            assertTrue(gate.detailsExpanded && gate.stale)
+
+            val closing = checkNotNull(gate.begin(userInitiated = true))
+            gate.close()
+            assertFalse(gate.complete(closing, true, true))
+            assertEquals(null, gate.userRefreshOutcome)
+            assertTrue(bytes.contentEquals(java.nio.file.Files.readAllBytes(original)))
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
     @Test fun inventoryRefreshJourneyPublishesOnlyChangedStatusAndKeepsDetailsUntilSuccess() {
         val raw = checkNotNull(javaClass.getResourceAsStream("/inventory-refresh-journey-v2.tsv")) {
             "Missing shared inventory-refresh-journey-v2.tsv"

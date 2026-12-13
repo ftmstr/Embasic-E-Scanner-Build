@@ -31,6 +31,10 @@ Both platform tests read [the bilingual UTF-8 trace](../tests/golden/inventory-r
 
 Keep synthetic manifest changes inside the harness. The public preview has no fault-injection UI for these scenarios. Where the signal is too brief to observe or the needed harness hook is absent, record **NOT RUN** with the reason. The normal refresh action can itself move keyboard focus to Refresh, so controlled setup is required to validate the inside-details fallback. Preserve the synthetic original throughout the run and never modify or clear a real workspace.
 
+## Synthetic fault evidence
+
+The Android JVM suite and the Windows headless runner reproduce the A11Y-03/04/06 state transitions using temporary directories. They exercise a missing manifest file, a changed manifest file and a close-before-completion sequence through the production refresh gate. Both check that the synthetic original is byte-identical afterward. Android's temporary manifest file is test input. The production Android adapter still reads SharedPreferences. The runners provide no live accessibility event, focus event or device acceptance evidence.
+
 ## Record results
 
 For each scenario, record commit SHA, platform and OS, language, build/runner, keyboard focus before and after, expected/observed text, live update count, result and evidence path. Record Compose semantics, UI Automation events, TalkBack speech and Narrator speech in separate entries. Mark unsampled combinations NOT RUN. A prior CI pass does not close these entries. Product acceptance remains subject to the existing release gates.

@@ -1498,4 +1498,50 @@ Console.WriteLine("PASS: TUR087 inventory collapse focus target matrix (8 cases)
     Console.WriteLine("PASS: TUR095 shared inventory-refresh-journey-v2.tsv (TR/EN, 6 transitions each)");
     Console.WriteLine("PASS: TUR093 complete inventory refresh journey and focus priority (6 status transitions)");
 }
+{
+    var evidenceRoot = Path.Combine(Path.GetTempPath(), $"escanner-refresh-evidence-{Guid.NewGuid():N}");
+    Directory.CreateDirectory(evidenceRoot);
+    try
+    {
+        var original = Path.Combine(evidenceRoot, "01234567-89ab-4def-8123-456789abcdef.png");
+        byte[] originalBytes = [1, 4, 9, 16];
+        File.WriteAllBytes(original, originalBytes);
+        var sha = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(originalBytes)).ToLowerInvariant();
+        var manifest = Path.Combine(evidenceRoot, "synthetic-manifest.txt");
+        File.WriteAllText(manifest, "");
+        var before = StorageManifestSnapshot.Read(manifest);
+        Require(RetiredStorageInventory.Inspect(evidenceRoot, StorageManifestSnapshot.Lines(before)).Unreferenced?.Count == 1,
+            "synthetic candidate is visible in the original snapshot");
+
+        var evidenceGate = new StorageRefreshGate();
+        Require(evidenceGate.Complete(evidenceGate.Begin()!, true, true), "synthetic initial snapshot accepted");
+        evidenceGate.ToggleDetails(true);
+        var failedTicket = evidenceGate.Begin(userInitiated: true)!;
+        bool readSucceeded = true;
+        try { _ = File.ReadAllText(Path.Combine(evidenceRoot, "missing-manifest.txt")); }
+        catch (FileNotFoundException) { readSucceeded = false; }
+        Require(!readSucceeded && !evidenceGate.Complete(failedTicket, true, readSucceeded) &&
+            evidenceGate.UserRefreshOutcome == StorageRefreshOutcome.Failed && evidenceGate.DetailsExpanded && evidenceGate.Stale,
+            "real missing-file read retains details and marks failure");
+        Require(!evidenceGate.Complete(failedTicket, true, true) && evidenceGate.UserRefreshOutcome == StorageRefreshOutcome.Failed,
+            "duplicate cannot overwrite a read failure");
+
+        var changedTicket = evidenceGate.Begin(userInitiated: true)!;
+        var snapshot = RetiredStorageInventory.Inspect(evidenceRoot, StorageManifestSnapshot.Lines(before));
+        Require(snapshot.Unreferenced?.Count == 1, "read sees the original synthetic manifest version");
+        File.WriteAllText(manifest, $"{Path.GetFileName(original)}:{sha}");
+        bool same = StorageManifestSnapshot.Same(before, StorageManifestSnapshot.Read(manifest));
+        Require(!same && !evidenceGate.Complete(changedTicket, same, true) &&
+            evidenceGate.UserRefreshOutcome == StorageRefreshOutcome.ManifestChanged && evidenceGate.DetailsExpanded && evidenceGate.Stale,
+            "real manifest change rejects the old snapshot");
+
+        var closingEvidenceTicket = evidenceGate.Begin(userInitiated: true)!;
+        evidenceGate.Close();
+        Require(!evidenceGate.Complete(closingEvidenceTicket, true, true) && evidenceGate.UserRefreshOutcome is null,
+            "closed gate rejects the late completion");
+        Require(File.ReadAllBytes(original).SequenceEqual(originalBytes), "synthetic original is byte-identical");
+        Console.WriteLine("PASS: TUR097 storage fault evidence (A11Y-03/04/06 model only)");
+    }
+    finally { Directory.Delete(evidenceRoot, true); }
+}
 return 0;
