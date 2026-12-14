@@ -49,6 +49,8 @@ kotlin {
 // See docs/ANDROID-TOOLCHAIN-LICENSE-RESEARCH-20261029.md; not runtime license clearance.
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2025.08.00"))
+    // ComponentActivity is a direct compile-time API; keep the existing reviewed runtime version.
+    implementation("androidx.activity:activity:1.8.2")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
