@@ -50,10 +50,45 @@ internal class InventoryAccessibilitySmoke(private val instrumentation: Instrume
         }
     }
 
-    private fun AccessibilityNodeInfo.isRefreshButton(): Boolean =
+    private fun AccessibilityNodeInfo.hasRefreshLabel(): Boolean =
         listOf(text, contentDescription).any {
             it?.toString() == "Depolamayı yenile" || it?.toString() == "Refresh storage"
         }
+
+    // Compose can expose the label as a child of the actionable semantics node.
+    // Do not accept arbitrary ancestors, another window, or a disabled control.
+    private fun AccessibilityNodeInfo.isRefreshButton(): Boolean {
+        if (!isClickable || !isEnabled || !isFocusable) return false
+        if (hasRefreshLabel()) return true
+        for (index in 0 until minOf(childCount, 16)) {
+            val child = getChild(index) ?: continue
+            if (child.isClickable) continue
+            if (child.hasRefreshLabel()) return true
+        }
+        return false
+    }
+
+    // Bounded structural evidence only, from the disposable synthetic workspace.
+    // No arbitrary text, content descriptions or document contents are logged.
+    private fun describeWindow(): String {
+        val root = automation.rootInActiveWindow ?: return "root=absent"
+        if (root.packageName?.toString() != target.packageName) return "root=other-package"
+        val pending = ArrayDeque<AccessibilityNodeInfo>()
+        pending.addLast(root)
+        val summaries = mutableListOf<String>()
+        var visited = 0
+        while (pending.isNotEmpty() && visited < 64) {
+            val node = pending.removeFirst()
+            visited++
+            val bounds = android.graphics.Rect().also { node.getBoundsInScreen(it) }
+            summaries.add("class=${node.className} visible=${node.isVisibleToUser} " +
+                "enabled=${node.isEnabled} clickable=${node.isClickable} focusable=${node.isFocusable} " +
+                "refreshLabel=${node.hasRefreshLabel()} bounds=$bounds children=${node.childCount}")
+            for (index in 0 until minOf(node.childCount, 16))
+                node.getChild(index)?.let(pending::addLast)
+        }
+        return "root=target nodes=$visited " + summaries.joinToString(" | ")
+    }
 
     private fun awaitNode(
         description: String,
@@ -74,6 +109,6 @@ internal class InventoryAccessibilitySmoke(private val instrumentation: Instrume
             }
             SystemClock.sleep(100)
         } while (SystemClock.elapsedRealtime() < deadline)
-        error("Timed out waiting for $description")
+        error("Timed out waiting for $description; ${describeWindow()}")
     }
 }
