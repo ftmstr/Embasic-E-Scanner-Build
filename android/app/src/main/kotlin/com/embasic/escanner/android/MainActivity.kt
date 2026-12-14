@@ -274,23 +274,29 @@ class MainActivity : ComponentActivity() {
                         modifier = Modifier.fillMaxSize().padding(18.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Row(
+                        // Give both settings controls a bounded share of the available width.
+                        // At 320dp the former nested row squeezed the theme label into one-character lines.
+                        Column(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Text(AppStrings.get(StringKey.APP_BRAND, lang),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.primary)
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                OutlinedButton(onClick = {
-                                    updateUiPrefs(uiPrefs.copy(language = lang.toggled()))
-                                }) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                OutlinedButton(
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { updateUiPrefs(uiPrefs.copy(language = lang.toggled())) }
+                                ) {
                                     Text("${AppStrings.get(StringKey.LANGUAGE_LABEL, lang)}: ${lang.displayName}")
                                 }
-                                OutlinedButton(onClick = {
-                                    updateUiPrefs(uiPrefs.copy(theme = uiPrefs.theme.next()))
-                                }) {
+                                OutlinedButton(
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { updateUiPrefs(uiPrefs.copy(theme = uiPrefs.theme.next())) }
+                                ) {
                                     Text(AppStrings.format(
                                         StringKey.THEME_MODE_CYCLE,
                                         lang,
