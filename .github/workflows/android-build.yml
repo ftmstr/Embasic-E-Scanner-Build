@@ -1369,6 +1369,25 @@ jobs:
           retention-days: 14
           path: ${{ runner.temp }}/androidx-tracing120-source-evidence.json
 
+      - name: Observe exact AndroidX Autofill 1.0.0 POM AAR and sources (LEGAL OPEN)
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/audit_androidx_autofill100.py --self-test
+          python3 scripts/audit_androidx_autofill100.py \
+            --runtime "${RUNNER_TEMP}/android-debug-runtime-deps.txt" \
+            --test "${RUNNER_TEMP}/android-jvm-test-deps.txt" \
+            --cache "${GRADLE_USER_HOME:-$HOME/.gradle}/caches/modules-2/files-2.1" \
+            --output "${RUNNER_TEMP}/androidx-autofill100-evidence"
+      - name: Retain AndroidX Autofill 1.0.0 published bytes and receipt (NOT SBOM)
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-autofill100-source-evidence
+          if-no-files-found: warn
+          retention-days: 14
+          path: ${{ runner.temp }}/androidx-autofill100-evidence/
       - name: Audit exact AndroidX customview-poolingcontainer 1.0.0 published AAR and sources (LEGAL OPEN)
         if: ${{ !cancelled() }}
         shell: bash
