@@ -297,6 +297,45 @@ class DependencyGraphAuditTests(unittest.TestCase):
                 mod.audit(runtime.replace("core-jvm:1.7.3", "core-jvm:1.7.4"), TEST),
                 notice)
 
+    def test_exact_coroutines_bom181_checksum_row_remains_non_release(self):
+        coordinate = "org.jetbrains.kotlinx:kotlinx-coroutines-bom:1.8.1"
+        purl = "pkg:maven/org.jetbrains.kotlinx/kotlinx-coroutines-bom@1.8.1"
+        row = (
+            "| \x60" + purl + "\x60 "
+            "| Android resolved debug runtime + JVM test dependency constraints "
+            "(POM-only platform); APK packaging NOT VERIFIED "
+            "| Apache-2.0 (official POM, repository checksum, Gradle POM byte parity "
+            "and tagged LICENSE/NOTICE; redistribution review OPEN) |"
+        )
+        runtime = RUNTIME.replace("BUILD SUCCESSFUL",
+                                  "+--- " + coordinate + " (c)\nBUILD SUCCESSFUL")
+        testing = TEST.replace("BUILD SUCCESSFUL",
+                               "+--- " + coordinate + " (c)\nBUILD SUCCESSFUL")
+        inventory = mod.audit(runtime, testing)
+        notice = NOTICE + row + "\n"
+        mod.check_partial_notice(inventory, notice)
+        self.assertFalse(inventory["releaseApproved"])
+        self.assertFalse(inventory["apkPackagingVerified"])
+        self.assertEqual(inventory["licenseClosure"], "NOT_VERIFIED")
+        self.assertFalse(any(c["licenseApproved"] for c in
+                             inventory["runtimeComponents"] + inventory["testComponents"]))
+        for altered in (
+            NOTICE,
+            notice + row + "\n",
+            notice.replace("Apache-2.0 (official POM", "MIT (official POM"),
+            notice.replace("redistribution review OPEN", "redistribution APPROVED"),
+        ):
+            with self.subTest(altered=altered), self.assertRaises(mod.AuditError):
+                mod.check_partial_notice(inventory, altered)
+        newer = mod.audit(runtime.replace("1.8.1", "1.8.2"),
+                          testing.replace("1.8.1", "1.8.2"))
+        with self.assertRaises(mod.AuditError):
+            mod.check_partial_notice(newer, notice.replace(purl, purl.replace("1.8.1", "1.8.2")))
+        extra = mod.audit(runtime.replace("BUILD SUCCESSFUL",
+                                          "+--- vendor:unknown:1.0\nBUILD SUCCESSFUL"), testing)
+        with self.assertRaisesRegex(mod.AuditError, "total=1"):
+            mod.check_partial_notice(extra, notice)
+
     def test_missing_runtime_notice_entry_rejected(self):
         data = mod.audit(RUNTIME, TEST)
         changed = "\n".join(line for line in NOTICE.splitlines()
