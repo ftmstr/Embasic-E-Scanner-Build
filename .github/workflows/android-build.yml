@@ -1403,6 +1403,21 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
           path: ${{ runner.temp }}/autofill100-provenance/
+      - name: Observe Autofill historical tree and legacy SHA1 (LEGAL OPEN)
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/audit_autofill100_historical.py --self-test
+          python3 scripts/audit_autofill100_historical.py --artifacts "${RUNNER_TEMP}/androidx-autofill100-evidence" --output "${RUNNER_TEMP}/autofill100-historical"
+      - name: Retain Autofill historical tree and legacy evidence (NOT SBOM)
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-autofill100-historical-evidence
+          if-no-files-found: warn
+          retention-days: 14
+          path: ${{ runner.temp }}/autofill100-historical/
       - name: Audit exact AndroidX customview-poolingcontainer 1.0.0 published AAR and sources (LEGAL OPEN)
         if: ${{ !cancelled() }}
         shell: bash
