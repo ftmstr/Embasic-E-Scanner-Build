@@ -140,6 +140,9 @@ NOTICE_LABELS = {
     # Real 19-Nov official Maven JAR/POM and immutable Kotlin 1.8.1 tagged
     # LICENSE byte parity at CI 44611323479; no distribution authorization.
     "pkg:maven/org.jetbrains.kotlinx/kotlinx-coroutines-android@1.8.1": "Apache-2.0",
+    # Actual 15-Dec CI 49567608753: exact POM/cache bytes and repository checksum;
+    # tagged LICENSE/NOTICE retained. Metadata only, NOT a distribution grant.
+    "pkg:maven/org.jetbrains.kotlinx/kotlinx-coroutines-bom@1.8.1": "Apache-2.0",
     # Actual 20-Nov immutable Kotlinx Serialization v1.7.3 source LICENSE
     # and separate NOTICE, official Maven POM/JAR local Gradle byte parity
     # (CI 44626811889); source label only, redistribution still NOT VERIFIED.
