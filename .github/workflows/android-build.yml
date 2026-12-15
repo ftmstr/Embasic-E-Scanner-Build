@@ -559,6 +559,21 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
           path: ${{ runner.temp }}/coroutines-bom181-evidence.log
+      - name: Replay observed BOM POM pin and separately fetch repository checksum (LEGAL OPEN)
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/audit_coroutines_bom181_checksum.py --self-test
+          python3 scripts/audit_coroutines_bom181_checksum.py --output "${RUNNER_TEMP}/coroutines-bom181-checksum"
+      - name: Retain BOM raw POM and checksum receipt (NOT publisher signature or SBOM)
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-coroutines-bom181-checksum-evidence
+          if-no-files-found: warn
+          retention-days: 14
+          path: ${{ runner.temp }}/coroutines-bom181-checksum/
       - name: Verify coroutines Android 1.8.1 official Maven POM JAR and tagged LICENSE (NOT rights clearance)
         # Fail-closed NOTICE graph above stays FAILURE even if source parity succeeds.
         if: ${{ !cancelled() }}
