@@ -1388,6 +1388,21 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
           path: ${{ runner.temp }}/androidx-autofill100-evidence/
+      - name: Observe Autofill 1.0.0 release-linked source and separate checksums (LEGAL OPEN)
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/audit_autofill100_provenance.py --self-test
+          python3 scripts/audit_autofill100_provenance.py --output "${RUNNER_TEMP}/autofill100-provenance"
+      - name: Retain Autofill provenance and partial evidence (NOT SBOM)
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-autofill100-provenance-evidence
+          if-no-files-found: warn
+          retention-days: 14
+          path: ${{ runner.temp }}/autofill100-provenance/
       - name: Audit exact AndroidX customview-poolingcontainer 1.0.0 published AAR and sources (LEGAL OPEN)
         if: ${{ !cancelled() }}
         shell: bash
