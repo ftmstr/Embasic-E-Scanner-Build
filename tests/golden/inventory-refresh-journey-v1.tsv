@@ -1,0 +1,7 @@
+# step	status
+read-start	Refreshing storage inventory.
+read-failed	Storage inventory refresh failed. The displayed inventory may be out of date.
+manifest-check-start	Refreshing storage inventory.
+manifest-changed	Refresh discarded because the manifest changed. The displayed inventory may be out of date.
+retry-start	Refreshing storage inventory.
+retry-succeeded	Storage inventory refreshed.

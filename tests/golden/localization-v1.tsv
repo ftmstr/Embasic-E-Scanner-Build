@@ -1,0 +1,36 @@
+# Embasic E-Scanner UX-02 deterministic TR/EN localization table
+# key	tr	en
+app_brand	EMBASIC / E-SCANNER	EMBASIC / E-SCANNER
+workspace_title	Tarama çalışma alanı	Scan workspace
+workspace_subtitle	Çevrimdışı · Yerel cihaz çalışma alanı	Offline · Local device workspace
+add_images	Görseller ekle	Add images
+save_pdf	PDF kaydet	Save PDF
+empty_workspace	Henüz sayfa yok. Görsel ekle ile PNG veya JPEG seçin.	No pages yet. Choose PNG or JPEG via Add images.
+page_count	{0} sayfa	{0} pages
+page_title	Sayfa {0}	Page {0}
+status_loading	Yerel çalışma alanı yükleniyor…	Loading local workspace…
+status_busy	İşlem sürüyor…	Processing…
+status_page_deleted	Sayfa silindi.	Page deleted.
+status_order_updated	Sayfa sırası güncellendi.	Page order updated.
+rotate_90	↻ 90°	↻ 90°
+reset_rotation	Sıfırla	Reset
+crop_4_corners	4 köşe	4 corners
+delete_page	Sil	Delete
+export_jpeg	JPG dışa aktar	Export JPG
+export_png	PNG dışa aktar	Export PNG
+undo_action	Geri al	Undo
+redo_action	Yinele	Redo
+filter_original	Orijinal	Original
+filter_document	Belge	Document
+filter_receipt	Fiş	Receipt
+filter_whiteboard	Yazı Tahtası	Whiteboard
+edge_quality_score	Kalite skoru: {0}/100	Quality score: {0}/100
+pair_qr_title	QR ile cihaz eşleştir	Pair device via QR
+tls_pin_verified	TLS sertifika pini doğrulandı ({0})	TLS certificate pin verified ({0})
+tls_pin_rejected	TLS pin doğrulaması reddedildi: {0}	TLS pin verification rejected: {0}
+language_label	Dil	Language
+theme_label	Tema	Theme
+theme_mode_cycle	Tema: {0}	Theme: {0}
+theme_system	Sistem	System
+theme_light	Açık	Light
+theme_dark	Koyu	Dark

@@ -1,0 +1,23 @@
+# AndroidX Annotation JVM 1.9.1 — initial published source review (2026-11-29)
+
+Scope only pkg:maven/androidx.annotation/annotation-jvm@1.9.1, present in exact previous HEAD's missing NOTICE rows; distinct from annotation parent and annotation-experimental. Official release notes https://developer.android.com/jetpack/androidx/releases/annotation (October 30, 2024) link range 2e6556166965445a8a129114765a3903c063735c..87b88ad088cc9b18d4ab75611fc8b74e8b01c24a/annotation. Browser fetch cache miss; endpoint candidate, not exact source-to-binary proof.
+
+Reuse bounded core-common JAR audit, release probe from annotation-experimental. Observe official POM/JAR/sources SHA, both selected graphs, unique Gradle cached JAR byte parity, NonNull.class, exactly one explicit Kotlin or Java NonNull source layout with Apache header, legal filenames, pinned later root LICENSE and candidate release LICENSE/NOTICE. Source marker/layout is a hypothesis until hosted receipt. Initial pins empty. Sixteen synthetic regression cases authored; execution pending. No remote source executed. No runtime/dependency/NOTICE/Windows changes. 85 NOTICE, 42 POM, hostile rename and physical acceptance open. RELEASE HARD NO-GO.
+
+Prior exact HEAD 947b2b8bebc950820251e881f4e3ff9452697162: 6/7 completed workflows success, Foundation run46238285517 job141269134860 JUnit74/74, step16 FAIL (85 NOTICE); Annotation Experimental steps59/60 SUCCESS 20/20 hashPinsVerified=true, exact hashes and lint.jar 20 entries/empty legal filename inventory, artifact15301255870 1456 bytes metadata digest sha256:165fb972b9ec705f324f73ca83ea3d85b1b4ac50a3cc6508fdf9761faccdd569, independent ZIP NOT VERIFIED. Clean-room run46238285563 job141269135036 success 2m6s with five probes 404/200/200/200/200. Two FAIL/eleven PASS correlation not causal proof.
+
+## Hosted source-layout failure and diagnostic follow-up (2026-11-29)
+
+Exact HEAD e1ae5d36b4f03e17387efee21064bae5fe8dd713, run46239190249 job141271913295 step61 FAIL at 07:45:06.3066449Z: BLOCKED ANNOTATIONJVM191: missing or ambiguous NonNull source. All 16 synthetic tests passed (0.025s). Step62 FAIL, no source evidence artifact. Graph/POM/binary validation precedes failure in source parsing, but actual hashes, parity and release probes were not recorded as accepted; no pins set.
+
+The error conflates missing versus multiple configured paths. Published source archive layout remains unknown. Preserve all ten configured paths and exact-one acceptance; do not guess or relax marker checks. Add bounded source-path diagnostic, reason MISSING/AMBIGUOUS, observed SHA/size of official files, binary marker and verified JAR parity after moving parity/root LICENSE checks before source selection. No source contents or archive extraction/execution. Failure remains exit2; distinct diagnostic artifact (NOT ACCEPTANCE) at step63; successful evidence upload step62 only on step61 success. Release probe still requires successful source selection. Add four synthetic regression tests (20 total). No runtime/dependency/NOTICE/Windows changes. 85 NOTICE,42 POM, hostile rename and physical acceptance open; RELEASE HARD NO-GO.
+
+## Published JVM source marker (2026-12-02)
+
+Run 46247135372, job 141296697432, step 61 reported MISSING. Its full inventory lists `jvmMain/androidx/annotation/NonNull.jvm.kt` among 70 source paths. The diagnostic's basename filter had omitted platform-suffixed files. A separate download of the official sources JAR matched the hosted observation (71,470 bytes, SHA-256 `c6ae897fbfb73ca09d4ae31a24bfff85c652097ad10644cdbb738488728cb39b`). Reading the exact entry confirmed the expected Apache header and marker SHA-256 `d87cd0a769c9f1ab52a978b45b3d4eb998c10fd6d05b505ba40477303c08d37e`.
+
+The verifier adds that exact path to the existing candidates and lists the observed basename in failure diagnostics. Mixed legacy/JVM layouts still fail exact-one selection. A platform-suffixed file in another directory yields diagnostic evidence only. The three new tests failed on the old implementation and all 23 focused tests passed locally after the fix. Published artifact pins remain empty pending a successful hosted receipt. NOTICE inventory, source-to-binary correspondence and release approval remain open.
+
+## Integration with the TUR061 handover (2026-12-03)
+
+Standalone inspection keeps the documented candidate layouts for earlier synthetic fixtures. A second marker with one of the three recognized basenames makes the archive ambiguous, including in an unconfigured directory. The hosted receipt still requires the exact published JVM path. An unknown path alone fails selection. This change does not pin any artifact or approve distribution.

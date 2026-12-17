@@ -1,0 +1,6 @@
+# Embasic E-Scanner IMG-03 deterministic RGBA text-band projection traces
+# caseId	width	height	pattern	expectedBandCount	expectedBandsSpec
+BAND-01	24	24	BLANK_WHITE	0	
+BAND-02	32	32	TWO_TEXT_LINES	2	6-9:187-312:75;18-21:562-687:75
+BAND-03	32	32	SINGLE_HEADER_LINE	1	4-7:125-250:75
+BAND-04	32	32	SOLID_DARK	0	

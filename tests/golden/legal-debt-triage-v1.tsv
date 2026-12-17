@@ -1,0 +1,11 @@
+# caseId	noticeC1	noticeC2	noticeC3	noticeC4	declaredNoticeOpen	pomC1	pomC2	pomC3	declaredPomOpen	winBuildToolsOpen	winBuildToolsOk	rootLicenseOk	hostedAnnotationPinned	allScriptsPresent	expectedVerdict	expectedReleaseApproved
+DEBT-01	1	13	47	24	85	12	5	25	42	1	false	false	false	true	OPEN_LEGAL_DEBT_QUEUE	false
+DEBT-02	0	13	47	24	84	12	5	25	42	1	false	false	true	true	OPEN_LEGAL_DEBT_QUEUE	false
+DEBT-03	0	0	47	24	71	0	5	25	30	1	false	false	true	true	OPEN_LEGAL_DEBT_QUEUE	false
+DEBT-04	0	0	0	0	0	0	0	0	0	1	false	false	true	true	OPEN_LEGAL_DEBT_QUEUE	false
+DEBT-05	0	0	0	0	0	0	0	0	0	0	true	false	true	true	OPEN_ROOT_LICENSE_REQUIRED	false
+DEBT-06	0	0	0	0	0	0	0	0	0	0	true	true	true	true	CLOSED_PENDING_HUMAN_COUNSEL_SIGNOFF	false
+DEBT-07	1	13	47	24	85	12	5	25	42	1	false	false	false	false	REJECTED_MISSING_PROVENANCE_AUDITOR	false
+DEBT-08	1	13	47	20	85	12	5	25	42	1	false	false	false	true	REJECTED_INCONSISTENT_DEBT_LEDGER	false
+DEBT-09	1	13	47	24	85	12	5	20	42	1	false	false	false	true	REJECTED_INCONSISTENT_DEBT_LEDGER	false
+DEBT-10	0	0	0	0	0	0	0	0	0	1	true	true	true	true	REJECTED_INCONSISTENT_DEBT_LEDGER	false

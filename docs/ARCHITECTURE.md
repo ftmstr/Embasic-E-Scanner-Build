@@ -1,6 +1,6 @@
 # Public build architecture
 
-Windows C# / .NET 10 LTS / WinUI 3 + stable Windows App SDK, and Android Kotlin / Jetpack Compose / Material 3 / CameraX, are the **approved target stacks**. Legacy Kotlin desktop is not the target Windows application.
+Windows Kotlin/JVM + Compose Multiplatform Desktop and Android Kotlin / Jetpack Compose / Material 3 / CameraX are the approved target stacks. Existing WinUI 3 evidence remains transitional; migration and target runtime acceptance are open. See [migration ADR](ADR-WINDOWS-KOTLIN-MIGRATION-20261209.md).
 
 Both applications must independently provide image capture/import, immutable originals, non-destructive crop/perspective/rotate/enhance, reorderable multi-page workspace, offline OCR, and staged-validated-atomic PDF export. Those capabilities are roadmap requirements, **not implemented by this bootstrap**.
 

@@ -1,0 +1,200 @@
+name: Android clean-room compile (NOT release evidence)
+'on':
+  push:
+    paths:
+      - 'android/**'
+      - '.github/workflows/android-cleanroom-compile.yml'
+  pull_request:
+    paths:
+      - 'android/**'
+      - '.github/workflows/android-cleanroom-compile.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unsigned-foundation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Verify official Gradle distribution digest before execution
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected='7988ed071b2a07900e2ec715fca15c6ab72bce6db433af301fa7fa7e9407bd24'
+          grep -Fx 'distributionUrl=https\://services.gradle.org/distributions/gradle-8.14.6-bin.zip' android/gradle/wrapper/gradle-wrapper.properties
+          grep -Fx "distributionSha256Sum=${expected}" android/gradle/wrapper/gradle-wrapper.properties
+          grep -Fx 'ad16bca46cb71bb5887c546860d93992aeee35c1fdaf4a242b0a612375d937e0' android/gradle/wrapper/gradle-wrapper.jar.sha256
+          curl --proto '=https' --proto-redir '=https' --tlsv1.2 --fail --location --retry 2 \
+            --output "${RUNNER_TEMP}/gradle-8.14.6-bin.zip" \
+            'https://services.gradle.org/distributions/gradle-8.14.6-bin.zip'
+          printf '%s  %s\n' "$expected" "${RUNNER_TEMP}/gradle-8.14.6-bin.zip" | sha256sum --check
+          unzip -q "${RUNNER_TEMP}/gradle-8.14.6-bin.zip" -d "${RUNNER_TEMP}"
+      - name: Check preinstalled SDK 36 without automatic license acceptance
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "${ANDROID_HOME:-}" || ! -f "${ANDROID_HOME}/platforms/android-36/android.jar" ]]; then
+            echo '::error::BLOCKED: SDK platform 36 unavailable. Do not silently accept Android SDK Terms.'
+            exit 3
+          fi
+          echo 'SDK platform 36: PRESENT (SDK license/release gate still NOT VERIFIED)'
+      - name: Compile unsigned Kotlin Android foundation and lint
+        id: compile
+        shell: bash
+        run: |
+          set -euo pipefail
+          "${RUNNER_TEMP}/gradle-8.14.6/bin/gradle" -p android --no-daemon --stacktrace --info :app:assembleDebug :app:lintDebug :app:assembleDebugAndroidTest
+          echo '::notice::Foundation compile only; no device smoke, release signing, camera, OCR, Compose or parity accepted.'
+      - name: Record debug APK bytes and SHA-256 (NOT release evidence)
+        if: steps.compile.outcome == 'success'
+        shell: bash
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/escanner-debug-apks"
+          mkdir -p "$evidence"
+          cp android/app/build/outputs/apk/debug/app-debug.apk "$evidence/"
+          cp android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk "$evidence/"
+          cd "$evidence"
+          test -s app-debug.apk
+          test -s app-debug-androidTest.apk
+          sha256sum app-debug.apk app-debug-androidTest.apk | tee SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          printf '%s\n' "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" > SOURCE_HEAD.txt
+      - name: Retain debug APKs before emulator attempt
+        if: steps.compile.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: escanner-debug-apks-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/escanner-debug-apks/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Run separate PDF and inventory accessibility smokes on Android emulator
+        id: emulator_smoke
+        if: steps.compile.outcome == 'success'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! -c /dev/kvm || -L /dev/kvm ]]; then
+            echo '::error::BLOCKED: runner has no KVM device. PDF and inventory accessibility NOT RUN.'
+            exit 3
+          fi
+          stat -c 'KVM before: %A %U %G' /dev/kvm
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
+            # Grant only this ephemeral hosted runner user access to the existing device.
+            sudo -n chown "$(id -u)" /dev/kvm
+            sudo -n chmod u+rw /dev/kvm
+          fi
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
+            echo '::error::BLOCKED: KVM device is inaccessible. Both smokes NOT RUN.'
+            exit 3
+          fi
+          stat -c 'KVM after: %A %U %G' /dev/kvm
+
+          sdkmanager_path="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          avdmanager_path="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
+          emulator="$ANDROID_HOME/emulator/emulator"
+          image='system-images;android-35;google_apis;x86_64'
+          if [[ ! -x "$emulator" ]] && ! "$sdkmanager_path" 'emulator' </dev/null; then
+            echo '::error::BLOCKED: emulator SDK component unavailable. Both smokes NOT RUN.'
+            exit 3
+          fi
+          if ! "$emulator" -accel-check; then
+            echo '::error::BLOCKED: KVM check failed. Both smokes NOT RUN.'
+            exit 3
+          fi
+          if [[ ! -f "$ANDROID_HOME/system-images/android-35/google_apis/x86_64/system.img" ]]; then
+            # EOF leaves SDK license acceptance unchanged.
+            if ! "$sdkmanager_path" "$image" </dev/null; then
+              echo '::error::BLOCKED: system image unavailable. Both smokes NOT RUN.'
+              exit 3
+            fi
+          fi
+          if [[ ! -f "$ANDROID_HOME/system-images/android-35/google_apis/x86_64/system.img" ]]; then
+            echo '::error::BLOCKED: system image missing after SDK check. Both smokes NOT RUN.'
+            exit 3
+          fi
+          if [[ ! -x "$ANDROID_HOME/platform-tools/adb" ]]; then
+            "$sdkmanager_path" 'platform-tools' </dev/null
+          fi
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/escanner-avd"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/escanner-android-user"
+          export ANDROID_SERIAL=emulator-5554
+          mkdir -p "$ANDROID_AVD_HOME" "$ANDROID_USER_HOME"
+          echo no | "$avdmanager_path" create avd --name escanner-tur064 --package "$image" --path "$ANDROID_AVD_HOME/escanner-tur064.avd"
+          "$emulator" -list-avds | grep -Fx escanner-tur064
+          "$emulator" -avd escanner-tur064 -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel on > "$RUNNER_TEMP/escanner-emulator.log" 2>&1 &
+          emulator_pid=$!
+          trap 'rc=$?; kill "$emulator_pid" 2>/dev/null || true; if (( rc != 0 )); then tail -80 "$RUNNER_TEMP/escanner-emulator.log"; fi' EXIT
+          export emulator_pid
+          timeout 480 bash -c 'until adb get-state 2>/dev/null | grep -Fxq device; do kill -0 "$emulator_pid" || exit 1; sleep 5; done'
+          timeout 480 bash -c 'until [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" == 1 ]]; do kill -0 "$emulator_pid" || exit 1; sleep 5; done'
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell wm dismiss-keyguard
+          adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+          adb install -r android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+
+          runner=com.embasic.escanner.android.test/com.embasic.escanner.android.NativePdfSmokeRunner
+          failed=0
+          if ! timeout 480 adb shell am instrument -w "$runner" | tee "$RUNNER_TEMP/native-pdf-smoke.log" ||
+             ! grep -Fx 'NATIVE_PDF_SMOKE PASS counts=1,20,100 transport=file-uri' "$RUNNER_TEMP/native-pdf-smoke.log"; then
+            echo '::error::PDF file URI smoke did not produce its PASS marker.'
+            failed=1
+          fi
+          if ! timeout 90 adb shell am instrument -w -e inventory_a11y true "$runner" | tee "$RUNNER_TEMP/inventory-a11y-smoke.log" ||
+             ! grep -Fx 'INVENTORY_A11Y_SMOKE PASS input_focus=refresh live_region=polite' "$RUNNER_TEMP/inventory-a11y-smoke.log"; then
+            echo '::error::Inventory accessibility smoke did not produce its PASS marker.'
+            timeout 15 adb logcat -b crash -d -t 120 > "$RUNNER_TEMP/inventory-a11y-crash.log" || true
+            if [[ -s "$RUNNER_TEMP/inventory-a11y-crash.log" ]]; then
+              tail -80 "$RUNNER_TEMP/inventory-a11y-crash.log"
+            fi
+            failed=1
+          fi
+          echo 'NOT VERIFIED: system SAF picker, DocumentsProvider, physical keyboard, TalkBack and release acceptance'
+          exit "$failed"
+      - name: Retain emulator and separate smoke logs
+        if: ${{ !cancelled() && steps.emulator_smoke.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: escanner-emulator-logs-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/escanner-emulator.log
+            ${{ runner.temp }}/native-pdf-smoke.log
+            ${{ runner.temp }}/inventory-a11y-smoke.log
+            ${{ runner.temp }}/inventory-a11y-crash.log
+          if-no-files-found: ignore
+          retention-days: 7
+      # Diagnostic only: compare both success and failure without changing resolution.
+      # Keep the original compile outcome; never retry, install, or trust probe bytes.
+      - name: Record bounded public plugin repository diagnostics (NOT a build gate)
+        if: ${{ !cancelled() && (steps.compile.outcome == 'success' || steps.compile.outcome == 'failure') }}
+        shell: bash
+        env:
+          COMPILE_OUTCOME: ${{ steps.compile.outcome }}
+        run: |
+          set -euo pipefail
+          printf 'PLUGIN_DIAGNOSTIC compile=%s image=%s imageVersion=%s\n' "$COMPILE_OUTCOME" "${ImageOS:-unknown}" "${ImageVersion:-unknown}"
+          java -version 2>&1
+          marker='org/jetbrains/kotlin/android/org.jetbrains.kotlin.android.gradle.plugin/2.3.21/org.jetbrains.kotlin.android.gradle.plugin-2.3.21.pom'
+          implementation='org/jetbrains/kotlin/kotlin-gradle-plugin/2.3.21/kotlin-gradle-plugin-2.3.21.pom'
+          probe() {
+            local label="$1" url="$2" result rc=0
+            # Do not print response bodies, headers, redirect URLs, or environment.
+            result="$(curl --disable --silent --proto '=https' --proto-redir '=https' --tlsv1.2 --location --max-redirs 3 --connect-timeout 5 --max-time 15 --max-filesize 1048576 --output /dev/null --write-out 'http=%{http_code} dns=%{time_namelookup} connect=%{time_connect} tls=%{time_appconnect} total=%{time_total} redirects=%{num_redirects} ssl_verify=%{ssl_verify_result}' "$url" 2>/dev/null)" || rc=$?
+            printf 'PLUGIN_PROBE label=%s curl_exit=%s %s\n' "$label" "$rc" "$result"
+          }
+          probe google-marker "https://dl.google.com/dl/android/maven2/$marker"
+          probe central-marker "https://repo.maven.apache.org/maven2/$marker"
+          probe portal-marker "https://plugins.gradle.org/m2/$marker"
+          probe central-implementation "https://repo.maven.apache.org/maven2/$implementation"
+          probe google-agp-control 'https://dl.google.com/dl/android/maven2/com/android/tools/build/gradle/8.13.2/gradle-8.13.2.pom'
+          echo 'PLUGIN_DIAGNOSTIC: post-build HTTPS observations only; not a Gradle resolution, integrity, or legal approval.'

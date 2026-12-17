@@ -1,0 +1,7 @@
+# step	status-en	status-tr
+read-start	Refreshing storage inventory.	Depolama envanteri yenileniyor.
+read-failed	Storage inventory refresh failed. The displayed inventory may be out of date.	Depolama envanteri yenilenemedi. Gösterilen envanter eski olabilir.
+manifest-check-start	Refreshing storage inventory.	Depolama envanteri yenileniyor.
+manifest-changed	Refresh discarded because the manifest changed. The displayed inventory may be out of date.	Manifest değiştiği için yenileme uygulanmadı. Gösterilen envanter eski olabilir.
+retry-start	Refreshing storage inventory.	Depolama envanteri yenileniyor.
+retry-succeeded	Storage inventory refreshed.	Depolama envanteri yenilendi.

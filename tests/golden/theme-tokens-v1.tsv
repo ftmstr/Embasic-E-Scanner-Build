@@ -1,0 +1,4 @@
+# Embasic E-Scanner UX-02 deterministic Light/Dark color palette tokens
+# theme	background	surface	surface_variant	primary	on_primary	on_surface	outline	danger
+LIGHT	#FFF8FAFC	#FFFFFFFF	#FFE2E8F0	#FF0F766E	#FFFFFFFF	#FF0F172A	#FFCBD5E1	#FFB91C1C
+DARK	#FF0B1120	#FF111827	#FF1E293B	#FF2DD4BF	#FF042F2E	#FFF8FAFC	#FF334155	#FFF87171
