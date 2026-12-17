@@ -574,6 +574,26 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
           path: ${{ runner.temp }}/coroutines-bom181-checksum/
+      - name: Observe exact Serialization BOM 1.7.3 POM, SHA256 and Gradle cache (LEGAL OPEN)
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/audit_serialization_bom173.py --self-test
+          python3 scripts/audit_serialization_bom173.py \
+            --runtime "${RUNNER_TEMP}/android-debug-runtime-deps.txt" \
+            --test "${RUNNER_TEMP}/android-jvm-test-deps.txt" \
+            --cache "${GRADLE_USER_HOME:-$HOME/.gradle}/caches/modules-2/files-2.1" \
+            --legal-dir third_party/kotlinx-serialization-core-jvm-1.7.3 \
+            --output "${RUNNER_TEMP}/serialization-bom173-evidence"
+      - name: Retain Serialization BOM 1.7.3 raw evidence (NOT SBOM or release)
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-serialization-bom173-evidence
+          if-no-files-found: warn
+          retention-days: 14
+          path: ${{ runner.temp }}/serialization-bom173-evidence/
       - name: Verify coroutines Android 1.8.1 official Maven POM JAR and tagged LICENSE (NOT rights clearance)
         # Fail-closed NOTICE graph above stays FAILURE even if source parity succeeds.
         if: ${{ !cancelled() }}
